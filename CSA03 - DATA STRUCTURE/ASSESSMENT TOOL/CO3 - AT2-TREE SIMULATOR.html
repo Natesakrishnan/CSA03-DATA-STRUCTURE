@@ -1,0 +1,1565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Spatial Tree Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root{
+    --bg: #0B1220;
+    --panel: #101A2E;
+    --panel-2: #0D1526;
+    --grid: #1C2A45;
+    --grid-soft: #16213A;
+    --text: #E8EDF7;
+    --muted: #7C8AA8;
+    --cyan: #5AD1E6;
+    --violet: #9C7CF4;
+    --amber: #F5A623;
+    --amber-soft: rgba(245,166,35,0.18);
+    --emerald: #34D399;
+    --rbred: #E15554;
+    --line: #24314F;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+    --disp: 'Space Grotesk', 'Segoe UI', sans-serif;
+  }
+  *{ box-sizing: border-box; }
+  html,body{
+    margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family: var(--disp);
+    -webkit-font-smoothing: antialiased;
+  }
+  body{
+    background-image:
+      linear-gradient(var(--grid-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-soft) 1px, transparent 1px);
+    background-size: 28px 28px;
+    min-height: 100vh;
+  }
+  .wrap{ max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  header{ margin-bottom: 22px; }
+  .eyebrow{
+    font-family: var(--mono); font-size: 11px; letter-spacing: 3px;
+    color: var(--amber); text-transform: uppercase; margin-bottom: 8px;
+  }
+  h1{
+    font-size: 28px; margin: 0 0 6px; font-weight: 700; letter-spacing: -0.5px;
+  }
+  .sub{ color: var(--muted); font-size: 13.5px; max-width: 640px; line-height: 1.5; }
+
+  .tabs{
+    display:flex; gap: 6px; margin: 22px 0 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab{
+    font-family: var(--mono); font-size: 12.5px; letter-spacing: 0.5px;
+    padding: 10px 16px; background: transparent; border: none; color: var(--muted);
+    cursor: pointer; border-bottom: 2px solid transparent; position: relative; top: 1px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .tab .dot{ width:7px; height:7px; border-radius:50%; background: currentColor; opacity:.5;}
+  .tab.active{ color: var(--text); border-bottom-color: var(--tab-accent, var(--amber)); }
+  .tab.active .dot{ opacity:1; }
+  .tab:hover{ color: var(--text); }
+
+  .panel{
+    display: none;
+    grid-template-columns: 1fr 300px;
+    gap: 18px;
+  }
+  .panel.active{ display: grid; }
+  #panel-oct.active{ display: block; }
+  #panel-quad.active{ display: block; }
+  #panel-rb.active{ display: block; }
+
+  .stage{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    position: relative;
+  }
+  .stage-head{
+    display:flex; justify-content: space-between; align-items:center;
+    margin-bottom: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  canvas{
+    display:block; width:100%; border-radius: 6px; background: var(--panel-2);
+    border: 1px solid var(--grid); cursor: crosshair;
+  }
+  .hint{
+    font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px;
+  }
+
+  .side{ display:flex; flex-direction:column; gap: 14px; }
+  .card{
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+  }
+  .card h3{
+    font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted);
+    margin: 0 0 12px; font-family: var(--mono); font-weight: 500;
+  }
+  .row{ display:flex; justify-content: space-between; align-items:center; margin-bottom:8px; font-size: 13px;}
+  .row:last-child{ margin-bottom: 0; }
+  .stat-label{ color: var(--muted); }
+  .stat-val{ font-family: var(--mono); color: var(--text); font-weight: 600;}
+
+  .btn{
+    font-family: var(--disp); font-size: 13px; font-weight: 600;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    padding: 9px 12px; border-radius: 7px; cursor: pointer; width: 100%; margin-bottom: 8px;
+    transition: border-color .15s ease, transform .1s ease;
+  }
+  .btn:last-child{ margin-bottom: 0; }
+  .btn:hover{ border-color: var(--btn-accent, var(--amber)); }
+  .btn:active{ transform: scale(0.98); }
+  .btn.primary{
+    background: var(--btn-accent, var(--amber)); color: #16130A; border-color: transparent;
+  }
+  .btn.primary:hover{ opacity: .92; }
+
+  .field{ margin-bottom: 10px; }
+  .field:last-child{ margin-bottom: 0; }
+  .field label{
+    display:flex; justify-content: space-between; font-family: var(--mono);
+    font-size: 11px; color: var(--muted); margin-bottom: 6px;
+  }
+  .field label span.v{ color: var(--text); }
+  input[type=range]{
+    width: 100%; accent-color: var(--btn-accent, var(--amber));
+  }
+  input[type=number]{
+    width: 100%; background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 6px; padding: 7px 8px; font-family: var(--mono); font-size: 12.5px;
+  }
+  .num-row{ display:flex; gap:8px; }
+
+  .legend{ display:flex; flex-wrap:wrap; gap: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .legend span{ display:flex; align-items:center; gap:6px;}
+  .swatch{ width:9px; height:9px; border-radius:2px; display:inline-block; }
+
+  /* octree concept/live sub-tabs */
+  .oct-subnav{ display:flex; gap:8px; margin-bottom:14px; grid-column: 1 / -1; }
+  .oct-subnav button{
+    font-family: var(--mono); font-size: 11.5px; letter-spacing:.5px;
+    padding: 8px 14px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--muted); cursor: pointer;
+  }
+  .oct-subnav button.active{ color: var(--text); border-color: var(--violet); background: var(--panel-2); }
+  .oct-subnav button:hover{ color: var(--text); }
+  .oct-grid{ display:grid; grid-template-columns: 1fr 300px; gap: 18px; grid-column: 1 / -1; }
+  .oct-grid.hidden{ display:none; }
+  .oct-concept.hidden{ display:none; }
+  .oct-concept{
+    grid-column: 1 / -1; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 36px 20px 30px;
+    display:flex; flex-direction:column; align-items:center; gap: 14px;
+  }
+  .concept-label{
+    font-family: var(--mono); font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .concept-arrow{ color: var(--violet); font-size: 20px; line-height: 1; }
+  .octant-grid{
+    display:grid; grid-template-columns: repeat(4, 60px); grid-template-rows: repeat(2, 60px);
+    gap: 5px; padding: 6px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .octant-cell{
+    display:flex; align-items:center; justify-content:center;
+    border: 1px solid var(--violet); border-radius: 5px;
+    font-family: var(--mono); font-weight: 600; font-size: 16px; color: var(--text);
+    background: rgba(156,124,244,0.10);
+  }
+  .octant-cell.bottom-layer{ background: rgba(156,124,244,0.22); }
+  .concept-caption{
+    font-family: var(--mono); font-size: 11.5px; color: var(--muted); text-align:center; max-width: 420px; line-height: 1.6;
+  }
+  .rules-list{ list-style:none; margin: 4px 0 0; padding: 0; display:flex; flex-direction:column; gap: 10px; max-width: 460px; width:100%; }
+  .rules-list li{
+    display:flex; align-items:flex-start; gap: 12px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px;
+    font-size: 13.5px; line-height: 1.5; text-align:left;
+  }
+  .rules-list .num{
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    background: rgba(225,85,84,0.16); border: 1px solid var(--rbred); color: var(--rbred);
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    display:flex; align-items:center; justify-content:center;
+  }
+
+  .readout{
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.7; color: var(--muted);
+    max-height: 190px; overflow-y: auto; white-space: pre; padding-right: 4px;
+  }
+  .readout::-webkit-scrollbar{ width: 6px; }
+  .readout::-webkit-scrollbar-thumb{ background: var(--line); border-radius: 3px; }
+  .readout b{ color: var(--text); font-weight: 600; }
+
+  footer{
+    margin-top: 30px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+    border-top: 1px solid var(--line); padding-top: 14px;
+  }
+
+  @media (max-width: 860px){
+    .panel.active{ grid-template-columns: 1fr; }
+    .oct-grid{ grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Interactive Tree Simulator</h1>
+    <div class="sub">Insert points, watch each structure subdivide in real time, and read the live stats panel to see how branching factor changes depth, node count, and region size.</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="quad" style="--tab-accent:var(--cyan)"><span class="dot" style="color:var(--cyan)"></span>01 · Quadtree</button>
+    <button class="tab" data-tab="oct" style="--tab-accent:var(--violet)"><span class="dot" style="color:var(--violet)"></span>02 · Octree</button>
+    <button class="tab" data-tab="tri" style="--tab-accent:var(--amber)"><span class="dot" style="color:var(--amber)"></span>03 · Trie (Prefix Tree)</button>
+    <button class="tab" data-tab="splay" style="--tab-accent:var(--emerald)"><span class="dot" style="color:var(--emerald)"></span>04 · Splay Tree</button>
+    <button class="tab" data-tab="rb" style="--tab-accent:var(--rbred)"><span class="dot" style="color:var(--rbred)"></span>05 · Red-Black Tree</button>
+  </nav>
+
+  <!-- ===================== QUADTREE ===================== -->
+  <section class="panel active" id="panel-quad">
+    <div class="oct-subnav">
+      <button id="quad-tab-concept" class="active">Concept diagram</button>
+      <button id="quad-tab-live">Live simulator</button>
+    </div>
+
+    <div class="oct-concept" id="quad-concept">
+      <svg width="300" height="180" viewBox="0 0 300 180">
+        <circle cx="150" cy="20" r="18" fill="rgba(90,209,230,0.14)" stroke="#5AD1E6" stroke-width="1.6"/>
+        <text x="150" y="24" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="600" fill="#E8EDF7">Root</text>
+
+        <line x1="150" y1="38" x2="150" y2="68" stroke="#5AD1E6" stroke-width="1.4"/>
+        <text x="150" y="84" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="10" letter-spacing="1" fill="#7C8AA8">DIVIDE INTO 4</text>
+
+        <line x1="150" y1="95" x2="45" y2="150" stroke="#5AD1E6" stroke-width="1.3"/>
+        <line x1="150" y1="95" x2="105" y2="150" stroke="#5AD1E6" stroke-width="1.3"/>
+        <line x1="150" y1="95" x2="195" y2="150" stroke="#5AD1E6" stroke-width="1.3"/>
+        <line x1="150" y1="95" x2="255" y2="150" stroke="#5AD1E6" stroke-width="1.3"/>
+
+        <circle cx="45" cy="150" r="15" fill="rgba(90,209,230,0.10)" stroke="#5AD1E6" stroke-width="1.4"/>
+        <text x="45" y="154" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="600" fill="#E8EDF7">1</text>
+
+        <circle cx="105" cy="150" r="15" fill="rgba(90,209,230,0.10)" stroke="#5AD1E6" stroke-width="1.4"/>
+        <text x="105" y="154" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="600" fill="#E8EDF7">2</text>
+
+        <circle cx="195" cy="150" r="15" fill="rgba(90,209,230,0.10)" stroke="#5AD1E6" stroke-width="1.4"/>
+        <text x="195" y="154" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="600" fill="#E8EDF7">3</text>
+
+        <circle cx="255" cy="150" r="15" fill="rgba(90,209,230,0.10)" stroke="#5AD1E6" stroke-width="1.4"/>
+        <text x="255" y="154" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="600" fill="#E8EDF7">4</text>
+      </svg>
+      <div class="concept-caption">Each child (1&ndash;4) is a quadrant of the parent region &mdash; NW, NE, SW, SE. If a quadrant still holds more points than its capacity, it splits into its own 4 children, recursively.</div>
+    </div>
+
+    <div class="oct-grid hidden" id="quad-live">
+      <div class="stage">
+        <div class="stage-head">
+          <span>2D Point Region &mdash; click to insert</span>
+          <span id="quad-count">0 points</span>
+        </div>
+        <canvas id="quadCanvas" width="800" height="520"></canvas>
+        <div class="hint">Click anywhere on the grid to drop a point. When a region exceeds its capacity, it splits into NW / NE / SW / SE quadrants, same as the diagram above.</div>
+      </div>
+      <div class="side">
+        <div class="card" style="--btn-accent:var(--cyan)">
+          <h3>Controls</h3>
+          <div class="field">
+            <label>Node capacity <span class="v" id="quad-cap-val">4</span></label>
+            <input type="range" id="quad-cap" min="1" max="8" value="4">
+          </div>
+          <button class="btn primary" id="quad-random">Scatter 25 random points</button>
+          <button class="btn" id="quad-clear">Clear</button>
+        </div>
+        <div class="card">
+          <h3>Stats</h3>
+          <div class="row"><span class="stat-label">Points</span><span class="stat-val" id="quad-stat-points">0</span></div>
+          <div class="row"><span class="stat-label">Nodes</span><span class="stat-val" id="quad-stat-nodes">1</span></div>
+          <div class="row"><span class="stat-label">Max depth</span><span class="stat-val" id="quad-stat-depth">0</span></div>
+          <div class="row"><span class="stat-label">Leaf regions</span><span class="stat-val" id="quad-stat-leaves">1</span></div>
+        </div>
+        <div class="card">
+          <h3>Legend</h3>
+          <div class="legend">
+            <span><i class="swatch" style="background:var(--cyan)"></i>region boundary</span>
+            <span><i class="swatch" style="background:var(--amber)"></i>most recent point</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== OCTREE ===================== -->
+  <section class="panel" id="panel-oct">
+    <div class="oct-subnav">
+      <button id="oct-tab-concept" class="active">Concept diagram</button>
+      <button id="oct-tab-live">Live simulator</button>
+    </div>
+
+    <div class="oct-concept" id="oct-concept">
+      <div class="concept-label">Large 3D Cube</div>
+      <svg width="150" height="130" viewBox="0 0 150 130">
+        <polygon points="75,8 128,36 75,64 22,36" fill="rgba(156,124,244,0.14)" stroke="#9C7CF4" stroke-width="1.6"/>
+        <polygon points="22,36 75,64 75,122 22,94" fill="rgba(156,124,244,0.22)" stroke="#9C7CF4" stroke-width="1.6"/>
+        <polygon points="75,64 128,36 128,94 75,122" fill="rgba(156,124,244,0.30)" stroke="#9C7CF4" stroke-width="1.6"/>
+        <line x1="48.5" y1="22" x2="48.5" y2="79" stroke="#5AD1E6" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="101.5" y1="22" x2="101.5" y2="79" stroke="#5AD1E6" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="22" y1="65" x2="75" y2="93" stroke="#5AD1E6" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="75" y1="93" x2="128" y2="65" stroke="#5AD1E6" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="48.5" y1="50" x2="101.5" y2="50" stroke="#5AD1E6" stroke-width="1" stroke-dasharray="3 3"/>
+      </svg>
+      <div class="concept-arrow">&darr;</div>
+      <div class="concept-label">Divide into 8 smaller cubes</div>
+      <div class="octant-grid">
+        <div class="octant-cell">1</div>
+        <div class="octant-cell">2</div>
+        <div class="octant-cell">3</div>
+        <div class="octant-cell">4</div>
+        <div class="octant-cell bottom-layer">5</div>
+        <div class="octant-cell bottom-layer">6</div>
+        <div class="octant-cell bottom-layer">7</div>
+        <div class="octant-cell bottom-layer">8</div>
+      </div>
+      <div class="concept-caption">Cells 1&ndash;4 are the top layer of the cube, 5&ndash;8 sit directly beneath them &mdash; together the 2&times;2&times;2 split makes 8 octants. Each octant becomes a node; if it still holds too many points, it splits into 8 more, recursively.</div>
+    </div>
+
+    <div class="oct-grid hidden" id="oct-live">
+      <div class="stage">
+        <div class="stage-head">
+          <span>3D Point Volume &mdash; drag to rotate</span>
+          <span id="oct-count">0 points</span>
+        </div>
+        <canvas id="octCanvas" width="800" height="520"></canvas>
+        <div class="hint">Drag horizontally on the cube to orbit it. When an octant exceeds capacity, it splits into 8 sub-cubes (2&times;2&times;2), same as the diagram above.</div>
+      </div>
+      <div class="side">
+        <div class="card" style="--btn-accent:var(--violet)">
+          <h3>Controls</h3>
+          <div class="field">
+            <label>Node capacity <span class="v" id="oct-cap-val">4</span></label>
+            <input type="range" id="oct-cap" min="1" max="8" value="4">
+          </div>
+          <div class="field">
+            <label>Rotation <span class="v" id="oct-rot-val">30&deg;</span></label>
+            <input type="range" id="oct-rot" min="0" max="360" value="30">
+          </div>
+          <button class="btn primary" id="oct-random">Add random point</button>
+          <button class="btn" id="oct-random-batch">Scatter 20 points</button>
+          <button class="btn" id="oct-clear">Clear</button>
+        </div>
+        <div class="card">
+          <h3>Stats</h3>
+          <div class="row"><span class="stat-label">Points</span><span class="stat-val" id="oct-stat-points">0</span></div>
+          <div class="row"><span class="stat-label">Nodes</span><span class="stat-val" id="oct-stat-nodes">1</span></div>
+          <div class="row"><span class="stat-label">Max depth</span><span class="stat-val" id="oct-stat-depth">0</span></div>
+          <div class="row"><span class="stat-label">Leaf octants</span><span class="stat-val" id="oct-stat-leaves">1</span></div>
+        </div>
+        <div class="card">
+          <h3>Legend</h3>
+          <div class="legend">
+            <span><i class="swatch" style="background:var(--violet)"></i>octant edges</span>
+            <span><i class="swatch" style="background:var(--amber)"></i>most recent point</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TRIE ===================== -->
+  <section class="panel" id="panel-tri">
+    <div class="stage">
+      <div class="stage-head">
+        <span>Word Prefix Tree &mdash; shared prefixes merge into one path</span>
+        <span id="tri-count">0 words</span>
+      </div>
+      <canvas id="triCanvas" width="800" height="520"></canvas>
+      <div class="hint">Insert a word letter by letter. Shared prefixes reuse the same path &mdash; that reuse is what makes a trie efficient. A filled amber node marks the end of a stored word.</div>
+    </div>
+    <div class="side">
+      <div class="card" style="--btn-accent:var(--amber)">
+        <h3>Insert word</h3>
+        <div class="num-row">
+          <input type="text" id="tri-input" placeholder="e.g. APPLE" maxlength="16" style="text-transform:uppercase;">
+          <button class="btn primary" id="tri-insert" style="width:auto; padding:9px 14px;">Add</button>
+        </div>
+        <button class="btn" id="tri-example" style="margin-top:12px;">Load example: APPLE / APPY / BAT</button>
+        <button class="btn" id="tri-clear">Clear</button>
+      </div>
+      <div class="card">
+        <h3>Check prefix / word</h3>
+        <div class="num-row">
+          <input type="text" id="tri-search" placeholder="type to highlight path" maxlength="16" style="text-transform:uppercase;">
+        </div>
+        <div class="hint" id="tri-search-result" style="margin-top:8px;">&mdash;</div>
+      </div>
+      <div class="card">
+        <h3>Stats</h3>
+        <div class="row"><span class="stat-label">Words stored</span><span class="stat-val" id="tri-stat-words">0</span></div>
+        <div class="row"><span class="stat-label">Nodes</span><span class="stat-val" id="tri-stat-nodes">1</span></div>
+        <div class="row"><span class="stat-label">Max depth</span><span class="stat-val" id="tri-stat-depth">0</span></div>
+      </div>
+      <div class="card">
+        <h3>Legend</h3>
+        <div class="legend">
+          <span><i class="swatch" style="background:#3A4B70"></i>letter node</span>
+          <span><i class="swatch" style="background:var(--amber)"></i>end of word</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SPLAY TREE ===================== -->
+  <section class="panel" id="panel-splay">
+    <div class="stage">
+      <div class="stage-head">
+        <span>Splay Tree &mdash; step through zig / zig-zig / zig-zag</span>
+        <span id="splay-step-count">Step 0 / 0</span>
+      </div>
+      <canvas id="splayCanvas" width="800" height="520"></canvas>
+      <div class="hint" id="splay-desc">Enter a sequence of numbers and click &ldquo;Run sequence.&rdquo; Every insert is splayed to the root one rotation-step at a time &mdash; use Next / Play to walk through it.</div>
+    </div>
+    <div class="side">
+      <div class="card" style="--btn-accent:var(--emerald)">
+        <h3>Insert sequence</h3>
+        <input type="text" id="splay-input" placeholder="e.g. 10, 5, 15, 3, 7, 12, 18"
+          style="width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+                 border-radius:6px; padding:8px 9px; font-family:var(--mono); font-size:12.5px; margin-bottom:8px;">
+        <button class="btn primary" id="splay-run">Run sequence</button>
+        <button class="btn" id="splay-example">Load example</button>
+        <button class="btn" id="splay-clear">Clear</button>
+      </div>
+      <div class="card">
+        <h3>Step through</h3>
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+          <button class="btn" id="splay-prev" style="margin-bottom:0;">&larr; Prev</button>
+          <button class="btn" id="splay-next" style="margin-bottom:0;">Next &rarr;</button>
+        </div>
+        <button class="btn primary" id="splay-play" style="--btn-accent:var(--emerald);">Play</button>
+      </div>
+      <div class="card">
+        <h3>Stats</h3>
+        <div class="row"><span class="stat-label">Root</span><span class="stat-val" id="splay-stat-root">&mdash;</span></div>
+        <div class="row"><span class="stat-label">Nodes</span><span class="stat-val" id="splay-stat-nodes">0</span></div>
+        <div class="row"><span class="stat-label">Depth</span><span class="stat-val" id="splay-stat-depth">0</span></div>
+      </div>
+      <div class="card">
+        <h3>Legend</h3>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--emerald)"></i>tree edges</span>
+          <span><i class="swatch" style="background:var(--amber)"></i>node being splayed</span>
+          <span><i class="swatch" style="background:var(--violet)"></i>current root</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== RED-BLACK TREE ===================== -->
+  <section class="panel" id="panel-rb">
+    <div class="oct-subnav">
+      <button id="rb-tab-concept" class="active">Concept diagram</button>
+      <button id="rb-tab-live">Live simulator</button>
+    </div>
+
+    <div class="oct-concept" id="rb-concept">
+      <div class="concept-label">A Valid Red-Black Tree</div>
+      <svg width="270" height="180" viewBox="0 0 270 180">
+        <line x1="135" y1="30" x2="70" y2="90" stroke="#5A6B8C" stroke-width="1.4"/>
+        <line x1="135" y1="30" x2="200" y2="90" stroke="#5A6B8C" stroke-width="1.4"/>
+        <line x1="70" y1="90" x2="35" y2="150" stroke="#5A6B8C" stroke-width="1.4"/>
+        <line x1="70" y1="90" x2="105" y2="150" stroke="#5A6B8C" stroke-width="1.4"/>
+
+        <circle cx="135" cy="30" r="18" fill="#141E33" stroke="#9C7CF4" stroke-width="2.2"/>
+        <text x="135" y="34" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#F4F6FB">10</text>
+        <text x="135" y="4" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="9" fill="#9C7CF4">ROOT (black)</text>
+
+        <circle cx="70" cy="90" r="17" fill="#E15554" stroke="#8F2E2E" stroke-width="1.4"/>
+        <text x="70" y="94" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#F4F6FB">5</text>
+
+        <circle cx="200" cy="90" r="17" fill="#E15554" stroke="#8F2E2E" stroke-width="1.4"/>
+        <text x="200" y="94" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#F4F6FB">15</text>
+
+        <circle cx="35" cy="150" r="16" fill="#141E33" stroke="#3A4B70" stroke-width="1.4"/>
+        <text x="35" y="154" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#F4F6FB">3</text>
+
+        <circle cx="105" cy="150" r="16" fill="#141E33" stroke="#3A4B70" stroke-width="1.4"/>
+        <text x="105" y="154" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#F4F6FB">7</text>
+      </svg>
+      <ol class="rules-list">
+        <li><span class="num">1</span><span>Every node is either <b style="color:var(--rbred)">red</b> or <b>black</b>.</span></li>
+        <li><span class="num">2</span><span>The root is always <b>black</b>.</span></li>
+        <li><span class="num">3</span><span>A <b style="color:var(--rbred)">red</b> node cannot have a <b style="color:var(--rbred)">red</b> child (no two reds in a row on any path).</span></li>
+      </ol>
+      <div class="concept-caption">These three rules keep the tree roughly balanced: the longest root-to-leaf path can never be more than twice as long as the shortest one, which is what guarantees O(log n) search, insert, and delete.</div>
+    </div>
+
+    <div class="oct-grid hidden" id="rb-live">
+    <div class="stage">
+      <div class="stage-head">
+        <span>Red-Black Tree &mdash; step through recoloring &amp; rotations</span>
+        <span id="rb-step-count">Step 0 / 0</span>
+      </div>
+      <canvas id="rbCanvas" width="800" height="520"></canvas>
+      <div class="hint" id="rb-desc">Enter a sequence of numbers and click &ldquo;Run sequence.&rdquo; New nodes insert as red, then the fixup routine recolors and rotates until the red-black rules hold again.</div>
+    </div>
+    <div class="side">
+      <div class="card" style="--btn-accent:var(--rbred)">
+        <h3>Insert sequence</h3>
+        <input type="text" id="rb-input" placeholder="e.g. 10, 5, 15, 3, 7, 12, 18"
+          style="width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+                 border-radius:6px; padding:8px 9px; font-family:var(--mono); font-size:12.5px; margin-bottom:8px;">
+        <button class="btn primary" id="rb-run">Run sequence</button>
+        <button class="btn" id="rb-example">Load example</button>
+        <button class="btn" id="rb-clear">Clear</button>
+      </div>
+      <div class="card">
+        <h3>Step through</h3>
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+          <button class="btn" id="rb-prev" style="margin-bottom:0;">&larr; Prev</button>
+          <button class="btn" id="rb-next" style="margin-bottom:0;">Next &rarr;</button>
+        </div>
+        <button class="btn primary" id="rb-play" style="--btn-accent:var(--rbred);">Play</button>
+      </div>
+      <div class="card">
+        <h3>Stats</h3>
+        <div class="row"><span class="stat-label">Root</span><span class="stat-val" id="rb-stat-root">&mdash;</span></div>
+        <div class="row"><span class="stat-label">Nodes</span><span class="stat-val" id="rb-stat-nodes">0</span></div>
+        <div class="row"><span class="stat-label">Black-height</span><span class="stat-val" id="rb-stat-bh">0</span></div>
+        <div class="row"><span class="stat-label">Max depth</span><span class="stat-val" id="rb-stat-depth">0</span></div>
+      </div>
+      <div class="card">
+        <h3>Legend</h3>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--rbred)"></i>red node</span>
+          <span><i class="swatch" style="background:#141E33; border:1px solid #3A4B70;"></i>black node</span>
+          <span><i class="swatch" style="background:var(--amber)"></i>node in focus</span>
+          <span><i class="swatch" style="background:var(--violet)"></i>current root</span>
+        </div>
+      </div>
+    </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+/* ============================================================
+   Shared helpers
+============================================================ */
+const AMBER = '#F5A623';
+function flashRing(ctx, x, y, r, color){
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke();
+  ctx.restore();
+}
+
+/* ============================================================
+   TABS
+============================================================ */
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* ============================================================
+   QUADTREE sub-tabs: concept diagram vs live simulator
+============================================================ */
+(function(){
+  const btnConcept = document.getElementById('quad-tab-concept');
+  const btnLive = document.getElementById('quad-tab-live');
+  const viewConcept = document.getElementById('quad-concept');
+  const viewLive = document.getElementById('quad-live');
+  btnConcept.addEventListener('click', ()=>{
+    btnConcept.classList.add('active'); btnLive.classList.remove('active');
+    viewConcept.classList.remove('hidden'); viewLive.classList.add('hidden');
+  });
+  btnLive.addEventListener('click', ()=>{
+    btnLive.classList.add('active'); btnConcept.classList.remove('active');
+    viewLive.classList.remove('hidden'); viewConcept.classList.add('hidden');
+  });
+})();
+
+/* ============================================================
+   QUADTREE
+============================================================ */
+(function(){
+  const canvas = document.getElementById('quadCanvas');
+  const ctx = canvas.getContext('2d');
+  let CAP = 4;
+  let W = canvas.width, H = canvas.height;
+  let lastPoint = null;
+
+  class QuadNode{
+    constructor(x,y,w,h,depth){
+      this.x=x; this.y=y; this.w=w; this.h=h; this.depth=depth;
+      this.points=[]; this.children=null;
+    }
+    contains(p){
+      return p.x>=this.x && p.x<this.x+this.w && p.y>=this.y && p.y<this.y+this.h;
+    }
+    subdivide(){
+      const hw=this.w/2, hh=this.h/2, d=this.depth+1;
+      this.children=[
+        new QuadNode(this.x,      this.y,      hw,hh,d), // NW
+        new QuadNode(this.x+hw,   this.y,      hw,hh,d), // NE
+        new QuadNode(this.x,      this.y+hh,   hw,hh,d), // SW
+        new QuadNode(this.x+hw,   this.y+hh,   hw,hh,d), // SE
+      ];
+      // re-distribute existing points
+      for(const p of this.points){
+        for(const c of this.children){ if(c.contains(p)){ c.insert(p); break; } }
+      }
+      this.points=[];
+    }
+    insert(p){
+      if(!this.contains(p)) return false;
+      if(!this.children){
+        if(this.points.length < CAP){ this.points.push(p); return true; }
+        this.subdivide();
+      }
+      for(const c of this.children){ if(c.insert(p)) return true; }
+      return false;
+    }
+    stats(acc){
+      acc.nodes++;
+      acc.maxDepth = Math.max(acc.maxDepth, this.depth);
+      if(!this.children){ acc.leaves++; }
+      else this.children.forEach(c=>c.stats(acc));
+    }
+    draw(ctx){
+      ctx.strokeStyle = 'rgba(90,209,230,0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(this.x+0.5, this.y+0.5, this.w, this.h);
+      if(this.children){ this.children.forEach(c=>c.draw(ctx)); }
+      else {
+        for(const p of this.points){
+          ctx.fillStyle = '#5AD1E6';
+          ctx.beginPath(); ctx.arc(p.x,p.y,3.2,0,Math.PI*2); ctx.fill();
+        }
+      }
+    }
+  }
+
+  let root = new QuadNode(0,0,W,H,0);
+  let allPoints = [];
+
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    root.draw(ctx);
+    if(lastPoint){ flashRing(ctx, lastPoint.x, lastPoint.y, 8, AMBER); }
+    const acc = {nodes:0, maxDepth:0, leaves:0};
+    root.stats(acc);
+    document.getElementById('quad-count').textContent = allPoints.length + ' points';
+    document.getElementById('quad-stat-points').textContent = allPoints.length;
+    document.getElementById('quad-stat-nodes').textContent = acc.nodes;
+    document.getElementById('quad-stat-depth').textContent = acc.maxDepth;
+    document.getElementById('quad-stat-leaves').textContent = acc.leaves;
+  }
+
+  function addPoint(x,y){
+    const p={x,y};
+    root.insert(p);
+    allPoints.push(p);
+    lastPoint = p;
+    render();
+  }
+
+  canvas.addEventListener('click', (e)=>{
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width/rect.width, scaleY = canvas.height/rect.height;
+    const x = (e.clientX-rect.left)*scaleX, y=(e.clientY-rect.top)*scaleY;
+    addPoint(x,y);
+  });
+
+  document.getElementById('quad-cap').addEventListener('input', (e)=>{
+    CAP = parseInt(e.target.value);
+    document.getElementById('quad-cap-val').textContent = CAP;
+    rebuild();
+  });
+  document.getElementById('quad-clear').addEventListener('click', ()=>{
+    allPoints=[]; lastPoint=null; rebuild();
+  });
+  document.getElementById('quad-random').addEventListener('click', ()=>{
+    for(let i=0;i<25;i++){
+      allPoints.push({x: Math.random()*W, y: Math.random()*H});
+    }
+    lastPoint = allPoints[allPoints.length-1];
+    rebuild();
+  });
+
+  function rebuild(){
+    root = new QuadNode(0,0,W,H,0);
+    for(const p of allPoints) root.insert(p);
+    render();
+  }
+
+  render();
+})();
+
+/* ============================================================
+   OCTREE sub-tabs: concept diagram vs live simulator
+============================================================ */
+(function(){
+  const btnConcept = document.getElementById('oct-tab-concept');
+  const btnLive = document.getElementById('oct-tab-live');
+  const viewConcept = document.getElementById('oct-concept');
+  const viewLive = document.getElementById('oct-live');
+  btnConcept.addEventListener('click', ()=>{
+    btnConcept.classList.add('active'); btnLive.classList.remove('active');
+    viewConcept.classList.remove('hidden'); viewLive.classList.add('hidden');
+  });
+  btnLive.addEventListener('click', ()=>{
+    btnLive.classList.add('active'); btnConcept.classList.remove('active');
+    viewLive.classList.remove('hidden'); viewConcept.classList.add('hidden');
+  });
+})();
+
+/* ============================================================
+   OCTREE (isometric wireframe, rotatable)
+============================================================ */
+(function(){
+  const canvas = document.getElementById('octCanvas');
+  const ctx = canvas.getContext('2d');
+  let CAP = 4;
+  const SIZE = 200; // cube side in world units, centered at origin
+  let rotY = 30 * Math.PI/180;
+  let lastPoint = null;
+
+  class OctNode{
+    constructor(x,y,z,s,depth){ // corner (min) + side length s
+      this.x=x;this.y=y;this.z=z;this.s=s;this.depth=depth;
+      this.points=[]; this.children=null;
+    }
+    contains(p){
+      return p.x>=this.x && p.x<this.x+this.s &&
+             p.y>=this.y && p.y<this.y+this.s &&
+             p.z>=this.z && p.z<this.z+this.s;
+    }
+    subdivide(){
+      const h=this.s/2, d=this.depth+1;
+      this.children=[];
+      for(let dx=0; dx<2; dx++)
+      for(let dy=0; dy<2; dy++)
+      for(let dz=0; dz<2; dz++){
+        this.children.push(new OctNode(this.x+dx*h, this.y+dy*h, this.z+dz*h, h, d));
+      }
+      for(const p of this.points){
+        for(const c of this.children){ if(c.contains(p)){ c.insert(p); break; } }
+      }
+      this.points=[];
+    }
+    insert(p){
+      if(!this.contains(p)) return false;
+      if(!this.children){
+        if(this.points.length<CAP){ this.points.push(p); return true; }
+        this.subdivide();
+      }
+      for(const c of this.children){ if(c.insert(p)) return true; }
+      return false;
+    }
+    stats(acc){
+      acc.nodes++;
+      acc.maxDepth=Math.max(acc.maxDepth,this.depth);
+      if(!this.children) acc.leaves++;
+      else this.children.forEach(c=>c.stats(acc));
+    }
+    collectLeaves(list){
+      if(!this.children) list.push(this);
+      else this.children.forEach(c=>c.collectLeaves(list));
+    }
+  }
+
+  let root = new OctNode(-SIZE/2,-SIZE/2,-SIZE/2, SIZE, 0);
+  let allPoints = [];
+
+  function project(x,y,z){
+    // rotate around Y axis
+    const cx = x*Math.cos(rotY) + z*Math.sin(rotY);
+    const cz = -x*Math.sin(rotY) + z*Math.cos(rotY);
+    // fixed elevation tilt
+    const tilt = 25 * Math.PI/180;
+    const cy = y*Math.cos(tilt) - cz*Math.sin(tilt);
+    const cz2 = y*Math.sin(tilt) + cz*Math.cos(tilt);
+    const scale = 1.15;
+    const sx = canvas.width/2 + cx*scale;
+    const sy = canvas.height/2 - cy*scale + 20;
+    return [sx, sy, cz2];
+  }
+
+  function cubeCorners(n){
+    const {x,y,z,s} = n;
+    const pts=[];
+    for(let dx=0;dx<2;dx++)for(let dy=0;dy<2;dy++)for(let dz=0;dz<2;dz++){
+      pts.push([x+dx*s, y+dy*s, z+dz*s]);
+    }
+    return pts; // order: 000,001,010,011,100,101,110,111
+  }
+  const EDGES = [
+    [0,1],[0,2],[0,4],[3,1],[3,2],[3,7],
+    [5,1],[5,4],[5,7],[6,2],[6,4],[6,7]
+  ];
+
+  function drawCube(n, color, alpha){
+    const corners = cubeCorners(n).map(([x,y,z])=>project(x,y,z));
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for(const [a,b] of EDGES){
+      ctx.moveTo(corners[a][0], corners[a][1]);
+      ctx.lineTo(corners[b][0], corners[b][1]);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTree(n){
+    if(n.children){
+      drawCube(n, 'rgba(156,124,244,0.35)', 1);
+      n.children.forEach(drawTree);
+    } else {
+      drawCube(n, 'rgba(156,124,244,0.85)', 1);
+    }
+  }
+
+  function render(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawTree(root);
+
+    // draw points sorted by depth (painter's algorithm)
+    const projected = allPoints.map(p=>{
+      const [sx,sy,depthZ] = project(p.x,p.y,p.z);
+      return {sx,sy,depthZ,p};
+    }).sort((a,b)=>a.depthZ-b.depthZ);
+
+    for(const {sx,sy,p} of projected){
+      ctx.fillStyle = '#9C7CF4';
+      ctx.beginPath(); ctx.arc(sx,sy,3.2,0,Math.PI*2); ctx.fill();
+      if(lastPoint===p){ flashRing(ctx, sx, sy, 8, AMBER); }
+    }
+
+    const acc={nodes:0,maxDepth:0,leaves:0};
+    root.stats(acc);
+    document.getElementById('oct-count').textContent = allPoints.length+' points';
+    document.getElementById('oct-stat-points').textContent = allPoints.length;
+    document.getElementById('oct-stat-nodes').textContent = acc.nodes;
+    document.getElementById('oct-stat-depth').textContent = acc.maxDepth;
+    document.getElementById('oct-stat-leaves').textContent = acc.leaves;
+  }
+
+  function rebuild(){
+    root = new OctNode(-SIZE/2,-SIZE/2,-SIZE/2, SIZE, 0);
+    for(const p of allPoints) root.insert(p);
+    render();
+  }
+
+  function randomPointInCube(){
+    const m = SIZE/2 * 0.92;
+    return { x:(Math.random()*2-1)*m, y:(Math.random()*2-1)*m, z:(Math.random()*2-1)*m };
+  }
+
+  document.getElementById('oct-random').addEventListener('click', ()=>{
+    const p = randomPointInCube();
+    root.insert(p); allPoints.push(p); lastPoint=p; render();
+  });
+  document.getElementById('oct-random-batch').addEventListener('click', ()=>{
+    for(let i=0;i<20;i++){ const p=randomPointInCube(); root.insert(p); allPoints.push(p); lastPoint=p; }
+    render();
+  });
+  document.getElementById('oct-clear').addEventListener('click', ()=>{
+    allPoints=[]; lastPoint=null; rebuild();
+  });
+  document.getElementById('oct-cap').addEventListener('input', (e)=>{
+    CAP=parseInt(e.target.value);
+    document.getElementById('oct-cap-val').textContent=CAP;
+    rebuild();
+  });
+  document.getElementById('oct-rot').addEventListener('input', (e)=>{
+    rotY = parseInt(e.target.value)*Math.PI/180;
+    document.getElementById('oct-rot-val').textContent = e.target.value+'\u00b0';
+    render();
+  });
+
+  // drag to rotate
+  let dragging=false, lastX=0;
+  canvas.addEventListener('mousedown', (e)=>{ dragging=true; lastX=e.clientX; });
+  window.addEventListener('mouseup', ()=>dragging=false);
+  window.addEventListener('mousemove', (e)=>{
+    if(!dragging) return;
+    const dx = e.clientX-lastX; lastX=e.clientX;
+    rotY += dx*0.008;
+    let deg = Math.round(rotY*180/Math.PI) % 360;
+    if(deg<0) deg+=360;
+    document.getElementById('oct-rot').value = deg;
+    document.getElementById('oct-rot-val').textContent = deg+'\u00b0';
+    render();
+  });
+
+  render();
+})();
+
+/* ============================================================
+   TRIE (prefix tree over words)
+============================================================ */
+(function(){
+  const canvas = document.getElementById('triCanvas');
+  const ctx = canvas.getContext('2d');
+  let words = [];       // inserted words, in order
+  let lastPathChars = null; // array of nodes on the most-recently-inserted word's path (for highlight)
+  let searchPathChars = null; // array of nodes matching the current search/prefix box
+
+  class TrieNode{
+    constructor(char, depth){
+      this.char = char;      // '\u2022' for the invisible root
+      this.depth = depth;
+      this.children = {};    // letter -> TrieNode, insertion order preserved by object key order here (A-Z reasonable)
+      this.isEnd = false;
+      this.x = 0; this.y = 0;
+    }
+  }
+
+  let root = new TrieNode('\u2022', 0);
+
+  function insert(word){
+    word = word.toUpperCase().replace(/[^A-Z]/g,'');
+    if(!word) return null;
+    let node = root;
+    const path = [root];
+    for(const ch of word){
+      if(!node.children[ch]) node.children[ch] = new TrieNode(ch, node.depth+1);
+      node = node.children[ch];
+      path.push(node);
+    }
+    node.isEnd = true;
+    return path;
+  }
+
+  function sortedChildren(node){
+    return Object.keys(node.children).sort().map(k=>node.children[k]);
+  }
+
+  function layout(){
+    let leafCounter = 0;
+    const leafGap = 42;
+    function assignX(node){
+      const kids = sortedChildren(node);
+      if(kids.length===0){
+        node.x = leafCounter++; 
+        return node.x;
+      }
+      let sum=0;
+      for(const c of kids){ sum += assignX(c); }
+      node.x = sum/kids.length;
+      return node.x;
+    }
+    assignX(root);
+    const totalW = Math.max(leafCounter,1)*leafGap;
+    const offsetX = (canvas.width - totalW)/2 + leafGap/2;
+    function place(node){
+      node.px = offsetX + node.x*leafGap;
+      node.py = 50 + node.depth*72;
+      sortedChildren(node).forEach(place);
+    }
+    place(root);
+  }
+
+  function stats(){
+    let nodes=0, maxDepth=0, wordCount=0;
+    function walk(n){
+      nodes++; maxDepth=Math.max(maxDepth,n.depth);
+      if(n.isEnd) wordCount++;
+      sortedChildren(n).forEach(walk);
+    }
+    walk(root);
+    return {nodes,maxDepth,wordCount};
+  }
+
+  function isHighlighted(node, list){
+    return list && list.includes(node);
+  }
+
+  function drawEdge(a,b,color,width){
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(a.px,a.py); ctx.lineTo(b.px,b.py); ctx.stroke();
+  }
+
+  function drawNode(n){
+    const kids = sortedChildren(n);
+    for(const c of kids){
+      const hi = isHighlighted(n, searchPathChars) && isHighlighted(c, searchPathChars);
+      const hiInsert = isHighlighted(n, lastPathChars) && isHighlighted(c, lastPathChars) && !searchPathChars;
+      drawEdge(n, c, hi ? AMBER : (hiInsert ? 'rgba(245,166,35,0.7)' : 'rgba(90,209,230,0.4)'), hi ? 2.2 : 1.3);
+    }
+    kids.forEach(drawNode);
+
+    const r = n.depth===0 ? 14 : 16;
+    const searchHi = isHighlighted(n, searchPathChars);
+    const insertHi = isHighlighted(n, lastPathChars) && !searchPathChars;
+
+    ctx.beginPath(); ctx.arc(n.px, n.py, r, 0, Math.PI*2);
+    if(n.isEnd){
+      ctx.fillStyle = searchHi ? '#FFC966' : (insertHi ? '#F5A623' : '#B9791C');
+    } else {
+      ctx.fillStyle = '#0D1526';
+    }
+    ctx.fill();
+    ctx.strokeStyle = searchHi ? AMBER : (insertHi ? AMBER : (n.isEnd ? '#F5A623' : '#3A4B70'));
+    ctx.lineWidth = (searchHi || insertHi) ? 2.4 : 1.3;
+    ctx.stroke();
+
+    ctx.fillStyle = n.isEnd ? '#12130E' : '#E8EDF7';
+    ctx.font = '600 12.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(n.char, n.px, n.py+1);
+
+    if(searchHi && searchPathChars[searchPathChars.length-1]===n) flashRing(ctx, n.px, n.py, r+6, AMBER);
+    if(insertHi && !searchPathChars && lastPathChars[lastPathChars.length-1]===n) flashRing(ctx, n.px, n.py, r+6, AMBER);
+  }
+
+  function render(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    layout();
+    drawNode(root);
+    const s = stats();
+    document.getElementById('tri-count').textContent = s.wordCount+' words';
+    document.getElementById('tri-stat-words').textContent = s.wordCount;
+    document.getElementById('tri-stat-nodes').textContent = s.nodes;
+    document.getElementById('tri-stat-depth').textContent = s.maxDepth;
+  }
+
+  function addWord(w){
+    const path = insert(w);
+    if(path){ words.push(w.toUpperCase()); lastPathChars = path; searchPathChars=null; }
+    render();
+  }
+
+  document.getElementById('tri-insert').addEventListener('click', ()=>{
+    const inp = document.getElementById('tri-input');
+    if(inp.value.trim()){ addWord(inp.value.trim()); inp.value=''; }
+  });
+  document.getElementById('tri-input').addEventListener('keydown', (e)=>{
+    if(e.key==='Enter'){ document.getElementById('tri-insert').click(); }
+  });
+  document.getElementById('tri-example').addEventListener('click', ()=>{
+    ['APPLE','APPY','BAT'].forEach(addWord);
+  });
+  document.getElementById('tri-clear').addEventListener('click', ()=>{
+    root = new TrieNode('\u2022', 0); words=[]; lastPathChars=null; searchPathChars=null;
+    document.getElementById('tri-search').value='';
+    document.getElementById('tri-search-result').textContent = '\u2014';
+    render();
+  });
+  document.getElementById('tri-search').addEventListener('input', (e)=>{
+    const q = e.target.value.toUpperCase().replace(/[^A-Z]/g,'');
+    const resultEl = document.getElementById('tri-search-result');
+    if(!q){ searchPathChars=null; resultEl.textContent='\u2014'; render(); return; }
+    let node = root; const path=[root]; let found=true;
+    for(const ch of q){
+      if(node.children[ch]){ node = node.children[ch]; path.push(node); }
+      else { found=false; break; }
+    }
+    if(found){
+      searchPathChars = path;
+      resultEl.textContent = node.isEnd ? `"${q}" is a stored word.` : `"${q}" is a valid prefix (not a complete word yet).`;
+    } else {
+      searchPathChars = path.length>1 ? path : null;
+      resultEl.textContent = `"${q}" is not in the trie.`;
+    }
+    render();
+  });
+
+  render();
+})();
+
+/* ============================================================
+   SPLAY TREE (numeric sequence, step-through rotations)
+============================================================ */
+(function(){
+  const canvas = document.getElementById('splayCanvas');
+  const ctx = canvas.getContext('2d');
+
+  class Node{
+    constructor(key){ this.key=key; this.left=null; this.right=null; this.parent=null; }
+  }
+
+  let root = null;
+  let snapshots = [];
+  let currentIndex = 0;
+  let playTimer = null;
+
+  function serialize(node){
+    if(!node) return null;
+    return { key: node.key, left: serialize(node.left), right: serialize(node.right) };
+  }
+
+  function pushSnapshot(desc, highlightKey){
+    snapshots.push({ desc, highlightKey, tree: serialize(root) });
+  }
+
+  function rotateRight(y){
+    const x = y.left;
+    y.left = x.right;
+    if(x.right) x.right.parent = y;
+    x.parent = y.parent;
+    if(!y.parent){ root = x; }
+    else if(y.parent.left===y){ y.parent.left = x; }
+    else { y.parent.right = x; }
+    x.right = y;
+    y.parent = x;
+  }
+  function rotateLeft(y){
+    const x = y.right;
+    y.right = x.left;
+    if(x.left) x.left.parent = y;
+    x.parent = y.parent;
+    if(!y.parent){ root = x; }
+    else if(y.parent.left===y){ y.parent.left = x; }
+    else { y.parent.right = x; }
+    x.left = y;
+    y.parent = x;
+  }
+
+  function splay(node){
+    while(node.parent){
+      const p = node.parent, g = p.parent;
+      if(!g){
+        if(p.left===node){ rotateRight(p); } else { rotateLeft(p); }
+        pushSnapshot(`Zig: rotate ${p.key} \u2014 ${node.key} reaches the root.`, node.key);
+      } else if(g.left===p && p.left===node){
+        rotateRight(g); rotateRight(p);
+        pushSnapshot(`Zig-Zig (left-left): rotate ${g.key} then ${p.key} \u2014 ${node.key} moves up two levels.`, node.key);
+      } else if(g.right===p && p.right===node){
+        rotateLeft(g); rotateLeft(p);
+        pushSnapshot(`Zig-Zig (right-right): rotate ${g.key} then ${p.key} \u2014 ${node.key} moves up two levels.`, node.key);
+      } else if(g.left===p && p.right===node){
+        rotateLeft(p); rotateRight(g);
+        pushSnapshot(`Zig-Zag (left-right): rotate ${p.key} then ${g.key} \u2014 ${node.key} moves up two levels.`, node.key);
+      } else {
+        rotateRight(p); rotateLeft(g);
+        pushSnapshot(`Zig-Zag (right-left): rotate ${p.key} then ${g.key} \u2014 ${node.key} moves up two levels.`, node.key);
+      }
+    }
+  }
+
+  function insert(key){
+    if(!root){
+      root = new Node(key);
+      pushSnapshot(`Insert ${key} \u2014 becomes the root of an empty tree.`, key);
+      return;
+    }
+    let cur = root, parent = null;
+    while(cur){
+      parent = cur;
+      if(key === cur.key){
+        pushSnapshot(`${key} already exists \u2014 splaying the existing node to the root.`, key);
+        splay(cur);
+        return;
+      }
+      cur = key < cur.key ? cur.left : cur.right;
+    }
+    const node = new Node(key);
+    node.parent = parent;
+    if(key < parent.key) parent.left = node; else parent.right = node;
+    pushSnapshot(`Insert ${key} as a new leaf under ${parent.key}.`, key);
+    splay(node);
+  }
+
+  function layout(treeRoot){
+    let counter = 0;
+    const leafGap = 54;
+    function assign(node, depth){
+      if(!node) return;
+      assign(node.left, depth+1);
+      node._slot = counter++;
+      node._depth = depth;
+      assign(node.right, depth+1);
+    }
+    assign(treeRoot, 0);
+    const totalW = Math.max(counter,1)*leafGap;
+    const offsetX = (canvas.width - totalW)/2 + leafGap/2;
+    function place(node){
+      if(!node) return;
+      node.px = offsetX + node._slot*leafGap;
+      node.py = 50 + node._depth*72;
+      place(node.left); place(node.right);
+    }
+    place(treeRoot);
+  }
+
+  function treeStats(node){
+    if(!node) return {nodes:0, maxDepth:-1};
+    const l = treeStats(node.left), r = treeStats(node.right);
+    return { nodes: 1+l.nodes+r.nodes, maxDepth: 1+Math.max(l.maxDepth, r.maxDepth) };
+  }
+
+  function drawEdge(a,b){
+    ctx.strokeStyle = 'rgba(52,211,153,0.5)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(a.px,a.py); ctx.lineTo(b.px,b.py); ctx.stroke();
+  }
+
+  function drawNode(n, isRoot, highlightKey){
+    if(n.left){ drawEdge(n, n.left); drawNode(n.left, false, highlightKey); }
+    if(n.right){ drawEdge(n, n.right); drawNode(n.right, false, highlightKey); }
+
+    const isHi = n.key === highlightKey;
+    ctx.beginPath(); ctx.arc(n.px, n.py, 17, 0, Math.PI*2);
+    ctx.fillStyle = isHi ? '#F5A623' : '#0D1526';
+    ctx.fill();
+    ctx.strokeStyle = isRoot ? '#9C7CF4' : (isHi ? '#F5A623' : '#2E4562');
+    ctx.lineWidth = isRoot ? 2.6 : 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = isHi ? '#16130A' : '#E8EDF7';
+    ctx.font = '600 13px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(n.key, n.px, n.py+1);
+
+    if(isRoot){
+      ctx.fillStyle = '#9C7CF4';
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.fillText('ROOT', n.px, n.py-27);
+    }
+    if(isHi) flashRing(ctx, n.px, n.py, 24, AMBER);
+  }
+
+  function render(snapshot){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const tree = snapshot.tree;
+    if(tree){
+      layout(tree);
+      drawNode(tree, true, snapshot.highlightKey);
+    }
+    const s = treeStats(tree);
+    document.getElementById('splay-stat-root').textContent = tree ? tree.key : '\u2014';
+    document.getElementById('splay-stat-nodes').textContent = s.nodes;
+    document.getElementById('splay-stat-depth').textContent = tree ? s.maxDepth : 0;
+  }
+
+  function showIndex(i){
+    currentIndex = Math.max(0, Math.min(snapshots.length-1, i));
+    render(snapshots[currentIndex]);
+    document.getElementById('splay-step-count').textContent = `Step ${currentIndex} / ${snapshots.length-1}`;
+    document.getElementById('splay-desc').textContent = snapshots[currentIndex].desc;
+  }
+
+  function stopPlay(){
+    if(playTimer){ clearInterval(playTimer); playTimer=null; }
+    document.getElementById('splay-play').textContent = 'Play';
+  }
+
+  function resetTree(){
+    stopPlay();
+    root = null;
+    snapshots = [{ desc: 'Start \u2014 empty tree. Enter a sequence and click Run.', highlightKey: null, tree: null }];
+    showIndex(0);
+  }
+
+  function runSequence(){
+    stopPlay();
+    const raw = document.getElementById('splay-input').value;
+    const nums = raw.split(/[,\s]+/).map(s=>s.trim()).filter(Boolean).map(Number).filter(n=>!isNaN(n));
+    root = null;
+    snapshots = [{ desc: 'Start \u2014 empty tree.', highlightKey: null, tree: null }];
+    for(const n of nums){ insert(Math.round(n)); }
+    showIndex(0);
+  }
+
+  document.getElementById('splay-run').addEventListener('click', runSequence);
+  document.getElementById('splay-example').addEventListener('click', ()=>{
+    document.getElementById('splay-input').value = '10, 5, 15, 3, 7, 12, 18, 1';
+    runSequence();
+  });
+  document.getElementById('splay-clear').addEventListener('click', ()=>{
+    document.getElementById('splay-input').value='';
+    resetTree();
+  });
+  document.getElementById('splay-prev').addEventListener('click', ()=>{ stopPlay(); showIndex(currentIndex-1); });
+  document.getElementById('splay-next').addEventListener('click', ()=>{ stopPlay(); showIndex(currentIndex+1); });
+  document.getElementById('splay-play').addEventListener('click', (e)=>{
+    if(playTimer){ stopPlay(); return; }
+    e.target.textContent = 'Pause';
+    playTimer = setInterval(()=>{
+      if(currentIndex >= snapshots.length-1){ stopPlay(); return; }
+      showIndex(currentIndex+1);
+    }, 900);
+  });
+  document.getElementById('splay-input').addEventListener('keydown', (e)=>{
+    if(e.key==='Enter'){ runSequence(); }
+  });
+
+  resetTree();
+})();
+
+/* ============================================================
+   RED-BLACK TREE sub-tabs: concept diagram vs live simulator
+============================================================ */
+(function(){
+  const btnConcept = document.getElementById('rb-tab-concept');
+  const btnLive = document.getElementById('rb-tab-live');
+  const viewConcept = document.getElementById('rb-concept');
+  const viewLive = document.getElementById('rb-live');
+  btnConcept.addEventListener('click', ()=>{
+    btnConcept.classList.add('active'); btnLive.classList.remove('active');
+    viewConcept.classList.remove('hidden'); viewLive.classList.add('hidden');
+  });
+  btnLive.addEventListener('click', ()=>{
+    btnLive.classList.add('active'); btnConcept.classList.remove('active');
+    viewLive.classList.remove('hidden'); viewConcept.classList.add('hidden');
+  });
+})();
+
+/* ============================================================
+   RED-BLACK TREE (numeric sequence, step-through fixups)
+============================================================ */
+(function(){
+  const canvas = document.getElementById('rbCanvas');
+  const ctx = canvas.getContext('2d');
+
+  class RBNode{
+    constructor(key){ this.key=key; this.color='red'; this.left=null; this.right=null; this.parent=null; }
+  }
+
+  let root = null;
+  let snapshots = [];
+  let currentIndex = 0;
+  let playTimer = null;
+
+  function isRed(n){ return !!n && n.color === 'red'; }
+
+  function serialize(node){
+    if(!node) return null;
+    return { key: node.key, color: node.color, left: serialize(node.left), right: serialize(node.right) };
+  }
+  function pushSnapshot(desc, focusKey){
+    snapshots.push({ desc, focusKey, tree: serialize(root) });
+  }
+
+  function rotateLeft(x){
+    const y = x.right;
+    x.right = y.left;
+    if(y.left) y.left.parent = x;
+    y.parent = x.parent;
+    if(!x.parent){ root = y; }
+    else if(x.parent.left===x){ x.parent.left = y; }
+    else { x.parent.right = y; }
+    y.left = x;
+    x.parent = y;
+  }
+  function rotateRight(x){
+    const y = x.left;
+    x.left = y.right;
+    if(y.right) y.right.parent = x;
+    y.parent = x.parent;
+    if(!x.parent){ root = y; }
+    else if(x.parent.left===x){ x.parent.left = y; }
+    else { x.parent.right = y; }
+    y.right = x;
+    x.parent = y;
+  }
+
+  function insertFixup(z){
+    while(isRed(z.parent)){
+      const gp = z.parent.parent;
+      if(z.parent === gp.left){
+        const y = gp.right; // uncle
+        if(isRed(y)){
+          z.parent.color = 'black'; y.color = 'black'; gp.color = 'red';
+          pushSnapshot(`Recolor: parent ${z.parent.key} & uncle ${y.key} \u2192 black, grandparent ${gp.key} \u2192 red.`, gp.key);
+          z = gp;
+        } else {
+          if(z === z.parent.right){
+            z = z.parent;
+            rotateLeft(z);
+            pushSnapshot(`Rotate left at ${z.key} to straighten the line.`, z.key);
+          }
+          z.parent.color = 'black';
+          const gp2 = z.parent.parent;
+          gp2.color = 'red';
+          rotateRight(gp2);
+          pushSnapshot(`Rotate right at ${gp2.key} \u2014 recolor ${z.parent.key} black, ${gp2.key} red.`, z.key);
+        }
+      } else {
+        const y = gp.left; // uncle
+        if(isRed(y)){
+          z.parent.color = 'black'; y.color = 'black'; gp.color = 'red';
+          pushSnapshot(`Recolor: parent ${z.parent.key} & uncle ${y.key} \u2192 black, grandparent ${gp.key} \u2192 red.`, gp.key);
+          z = gp;
+        } else {
+          if(z === z.parent.left){
+            z = z.parent;
+            rotateRight(z);
+            pushSnapshot(`Rotate right at ${z.key} to straighten the line.`, z.key);
+          }
+          z.parent.color = 'black';
+          const gp2 = z.parent.parent;
+          gp2.color = 'red';
+          rotateLeft(gp2);
+          pushSnapshot(`Rotate left at ${gp2.key} \u2014 recolor ${z.parent.key} black, ${gp2.key} red.`, z.key);
+        }
+      }
+    }
+  }
+
+  function insert(key){
+    let y = null, x = root;
+    while(x){ y = x; x = key < x.key ? x.left : x.right; }
+    const z = new RBNode(key);
+    z.parent = y;
+    if(!y){ root = z; }
+    else if(key < y.key){ y.left = z; }
+    else { y.right = z; }
+    pushSnapshot(`Insert ${key} as a red leaf${y ? ' under '+y.key : ' (root)'}.`, key);
+
+    insertFixup(z);
+
+    if(root.color !== 'black'){
+      root.color = 'black';
+      pushSnapshot(`Root must always be black \u2014 recolor ${root.key} black.`, root.key);
+    }
+    pushSnapshot(`Finished inserting ${key}.`, key);
+  }
+
+  function layout(treeRoot){
+    let counter = 0;
+    const leafGap = 54;
+    function assign(node, depth){
+      if(!node) return;
+      assign(node.left, depth+1);
+      node._slot = counter++;
+      node._depth = depth;
+      assign(node.right, depth+1);
+    }
+    assign(treeRoot, 0);
+    const totalW = Math.max(counter,1)*leafGap;
+    const offsetX = (canvas.width - totalW)/2 + leafGap/2;
+    function place(node){
+      if(!node) return;
+      node.px = offsetX + node._slot*leafGap;
+      node.py = 50 + node._depth*72;
+      place(node.left); place(node.right);
+    }
+    place(treeRoot);
+  }
+
+  function treeStats(node){
+    if(!node) return { nodes:0, maxDepth:-1 };
+    const l = treeStats(node.left), r = treeStats(node.right);
+    return { nodes: 1+l.nodes+r.nodes, maxDepth: 1+Math.max(l.maxDepth, r.maxDepth) };
+  }
+  function blackHeight(node){
+    if(!node) return 1; // NIL leaves count as black
+    return blackHeight(node.left) + (node.color==='black' ? 1 : 0);
+  }
+
+  function drawEdge(a,b){
+    ctx.strokeStyle = 'rgba(90,107,140,0.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(a.px,a.py); ctx.lineTo(b.px,b.py); ctx.stroke();
+  }
+
+  function drawNode(n, isRoot, focusKey){
+    if(n.left){ drawEdge(n, n.left); drawNode(n.left, false, focusKey); }
+    if(n.right){ drawEdge(n, n.right); drawNode(n.right, false, focusKey); }
+
+    const isFocus = n.key === focusKey;
+    ctx.beginPath(); ctx.arc(n.px, n.py, 17, 0, Math.PI*2);
+    ctx.fillStyle = n.color==='red' ? '#E15554' : '#141E33';
+    ctx.fill();
+    ctx.strokeStyle = isRoot ? '#9C7CF4' : (n.color==='red' ? '#8F2E2E' : '#3A4B70');
+    ctx.lineWidth = isRoot ? 2.6 : 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = '#F4F6FB';
+    ctx.font = '600 13px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(n.key, n.px, n.py+1);
+
+    if(isRoot){
+      ctx.fillStyle = '#9C7CF4';
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.fillText('ROOT', n.px, n.py-27);
+    }
+    if(isFocus) flashRing(ctx, n.px, n.py, 24, AMBER);
+  }
+
+  function render(snapshot){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const tree = snapshot.tree;
+    if(tree){
+      layout(tree);
+      drawNode(tree, true, snapshot.focusKey);
+    }
+    const s = treeStats(tree);
+    document.getElementById('rb-stat-root').textContent = tree ? tree.key : '\u2014';
+    document.getElementById('rb-stat-nodes').textContent = s.nodes;
+    document.getElementById('rb-stat-bh').textContent = tree ? blackHeight(tree) : 0;
+    document.getElementById('rb-stat-depth').textContent = tree ? s.maxDepth : 0;
+  }
+
+  function showIndex(i){
+    currentIndex = Math.max(0, Math.min(snapshots.length-1, i));
+    render(snapshots[currentIndex]);
+    document.getElementById('rb-step-count').textContent = `Step ${currentIndex} / ${snapshots.length-1}`;
+    document.getElementById('rb-desc').textContent = snapshots[currentIndex].desc;
+  }
+
+  function stopPlay(){
+    if(playTimer){ clearInterval(playTimer); playTimer=null; }
+    document.getElementById('rb-play').textContent = 'Play';
+  }
+
+  function resetTree(){
+    stopPlay();
+    root = null;
+    snapshots = [{ desc: 'Start \u2014 empty tree. Enter a sequence and click Run.', focusKey: null, tree: null }];
+    showIndex(0);
+  }
+
+  function runSequence(){
+    stopPlay();
+    const raw = document.getElementById('rb-input').value;
+    const nums = raw.split(/[,\s]+/).map(s=>s.trim()).filter(Boolean).map(Number).filter(n=>!isNaN(n));
+    root = null;
+    snapshots = [{ desc: 'Start \u2014 empty tree.', focusKey: null, tree: null }];
+    for(const n of nums){ insert(Math.round(n)); }
+    showIndex(0);
+  }
+
+  document.getElementById('rb-run').addEventListener('click', runSequence);
+  document.getElementById('rb-example').addEventListener('click', ()=>{
+    document.getElementById('rb-input').value = '10, 5, 15, 3, 7, 12, 18, 1';
+    runSequence();
+  });
+  document.getElementById('rb-clear').addEventListener('click', ()=>{
+    document.getElementById('rb-input').value='';
+    resetTree();
+  });
+  document.getElementById('rb-prev').addEventListener('click', ()=>{ stopPlay(); showIndex(currentIndex-1); });
+  document.getElementById('rb-next').addEventListener('click', ()=>{ stopPlay(); showIndex(currentIndex+1); });
+  document.getElementById('rb-play').addEventListener('click', (e)=>{
+    if(playTimer){ stopPlay(); return; }
+    e.target.textContent = 'Pause';
+    playTimer = setInterval(()=>{
+      if(currentIndex >= snapshots.length-1){ stopPlay(); return; }
+      showIndex(currentIndex+1);
+    }, 900);
+  });
+  document.getElementById('rb-input').addEventListener('keydown', (e)=>{
+    if(e.key==='Enter'){ runSequence(); }
+  });
+
+  resetTree();
+})();
+</script>
+</body>
+</html>
