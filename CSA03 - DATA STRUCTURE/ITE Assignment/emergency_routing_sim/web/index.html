@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dispatch Console &mdash; Emergency Routing Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0A0F1A;
+    --panel:#121B2E;
+    --panel-2:#0E1626;
+    --line:#263349;
+    --line-soft:#1B2740;
+    --ink:#E7ECF5;
+    --muted:#7C8AA3;
+    --pulse:#4C7DFF;
+    --ems:#FF4D3D;
+    --clear:#2DD4BF;
+    --focus:#8FB4FF;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--void);color:var(--ink);}
+  body{
+    font-family:'Space Grotesk',system-ui,sans-serif;
+    min-height:100vh;
+  }
+  ::selection{background:var(--pulse);color:var(--void);}
+  a{color:var(--focus);}
+  button:focus-visible, select:focus-visible{
+    outline:2px solid var(--focus);
+    outline-offset:2px;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.01ms !important; transition-duration:0.01ms !important;}
+  }
+
+  .app{
+    display:grid;
+    grid-template-columns: 1fr 340px;
+    grid-template-rows: auto 1fr;
+    min-height:100vh;
+  }
+  header.top{
+    grid-column: 1 / -1;
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    padding:22px 28px 14px 28px;
+    border-bottom:1px solid var(--line);
+  }
+  header.top h1{
+    font-size:19px;
+    font-weight:600;
+    margin:0;
+    letter-spacing:0.2px;
+  }
+  header.top h1 span.dim{color:var(--muted); font-weight:500;}
+  header.top .clock{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:13px;
+    color:var(--muted);
+  }
+
+  main.map-pane{
+    padding:20px 10px 20px 28px;
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+  }
+  .map-frame{
+    flex:1;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:6px;
+    position:relative;
+    overflow:hidden;
+    min-height:420px;
+  }
+  svg#cityMap{width:100%; height:100%; display:block;}
+
+  .road{ stroke:var(--line); stroke-width:2.5; fill:none; }
+  .road.congested{ stroke:var(--ems); }
+  .road.on-path{ stroke:var(--clear); stroke-width:4; }
+  .road-hit{ stroke:transparent; stroke-width:16; fill:none; cursor:default; }
+
+  .weight-label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    fill:var(--muted);
+  }
+  .weight-label.congested{ fill:var(--ems); font-weight:600; }
+  .weight-label.on-path{ fill:var(--clear); }
+
+  .node circle.dot{
+    fill:var(--panel);
+    stroke:var(--muted);
+    stroke-width:1.6;
+  }
+  .node.station circle.dot{ stroke:var(--ems); fill:#1C1015; }
+  .node.hospital circle.dot{ stroke:var(--clear); fill:#0E1F1C; }
+  .node.incident circle.dot{ stroke:#FFB020; fill:#1E170B; }
+  .node.settled circle.dot{ stroke:var(--pulse); }
+  .node.on-path circle.dot{ stroke:var(--clear); fill:#0E1F1C; }
+
+  .node .sweep-ring{
+    fill:none;
+    stroke:var(--pulse);
+    stroke-width:2;
+    opacity:0;
+  }
+  .node.sweeping .sweep-ring{
+    opacity:1;
+    animation:sweepPulse 700ms ease-out;
+  }
+  @keyframes sweepPulse{
+    0%{ r:6; opacity:0.9; }
+    100%{ r:20; opacity:0; }
+  }
+
+  .node-label{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    fill:var(--muted);
+  }
+  .node-icon{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:11px;
+    font-weight:600;
+    fill:var(--ink);
+  }
+
+  .legend{
+    display:flex;
+    gap:18px;
+    flex-wrap:wrap;
+    padding:12px 4px 0 4px;
+    font-size:12px;
+    color:var(--muted);
+  }
+  .legend .item{display:flex; align-items:center; gap:6px;}
+  .legend .swatch{width:10px; height:10px; border-radius:50%; display:inline-block; border:1.6px solid var(--muted);}
+  .legend .swatch.station{border-color:var(--ems);}
+  .legend .swatch.hospital{border-color:var(--clear);}
+  .legend .swatch.incident{border-color:#FFB020;}
+  .legend .line{width:16px; height:2px; background:var(--line); display:inline-block;}
+  .legend .line.path{background:var(--clear);}
+  .legend .line.jam{background:var(--ems);}
+
+  aside.rail{
+    border-left:1px solid var(--line);
+    background:var(--panel);
+    padding:20px;
+    display:flex;
+    flex-direction:column;
+    gap:20px;
+    overflow-y:auto;
+  }
+  .rail h2{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1.2px;
+    color:var(--muted);
+    margin:0 0 10px 0;
+    font-weight:600;
+  }
+  .field{ margin-bottom:10px; }
+  .field label{
+    display:block;
+    font-size:12px;
+    color:var(--muted);
+    margin-bottom:5px;
+  }
+  select{
+    width:100%;
+    background:var(--panel-2);
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:9px 10px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:13px;
+  }
+  .btn{
+    width:100%;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--ink);
+    padding:11px 12px;
+    border-radius:4px;
+    font-family:'Space Grotesk',sans-serif;
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+    transition:border-color 150ms ease, background 150ms ease;
+  }
+  .btn:hover{ border-color:var(--muted); }
+  .btn.primary{
+    background:var(--ems);
+    border-color:var(--ems);
+    color:#160705;
+  }
+  .btn.primary:hover{ filter:brightness(1.08); }
+  .btn.secondary{ margin-top:8px; }
+  .btn:disabled{ opacity:0.45; cursor:not-allowed; }
+
+  .stats{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+  }
+  .stat{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:10px 12px;
+  }
+  .stat .num{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:18px;
+    font-weight:600;
+    color:var(--clear);
+    line-height:1.2;
+  }
+  .stat .lbl{ font-size:11px; color:var(--muted); margin-top:2px; }
+
+  .route-readout{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12.5px;
+    line-height:1.6;
+    color:var(--ink);
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:10px 12px;
+    min-height:52px;
+    word-break:break-word;
+  }
+  .route-readout .empty{ color:var(--muted); }
+  .route-readout .eta{ color:var(--clear); }
+
+  .log{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    color:var(--muted);
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:10px 12px;
+    max-height:190px;
+    overflow-y:auto;
+    display:flex;
+    flex-direction:column-reverse;
+    gap:6px;
+  }
+  .log .entry{ border-bottom:1px dashed var(--line-soft); padding-bottom:6px; }
+  .log .entry:first-child{ border-bottom:none; padding-bottom:0; }
+  .log .entry .t{ color:var(--muted); }
+  .log .entry.dispatch .t{ color:var(--clear); }
+  .log .entry.traffic .t{ color:var(--ems); }
+
+  .note{
+    font-size:11.5px;
+    color:var(--muted);
+    line-height:1.5;
+    margin-top:2px;
+  }
+  .note code{
+    font-family:'IBM Plex Mono',monospace;
+    background:var(--panel-2);
+    padding:1px 4px;
+    border-radius:3px;
+  }
+
+  @media (max-width: 880px){
+    .app{ grid-template-columns:1fr; }
+    aside.rail{ border-left:none; border-top:1px solid var(--line); }
+    main.map-pane{ padding:16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <h1>Dispatch Console <span class="dim">/ Emergency Vehicle Routing Simulator</span></h1>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <main class="map-pane">
+    <div class="map-frame">
+      <svg id="cityMap" viewBox="0 0 820 600" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+    <div class="legend">
+      <span class="item"><span class="swatch station"></span> Station</span>
+      <span class="item"><span class="swatch hospital"></span> Hospital</span>
+      <span class="item"><span class="swatch incident"></span> Incident</span>
+      <span class="item"><span class="line"></span> Road (free-flow)</span>
+      <span class="item"><span class="line jam"></span> Congested road</span>
+      <span class="item"><span class="line path"></span> Dispatched route</span>
+    </div>
+  </main>
+
+  <aside class="rail">
+    <div>
+      <h2>Dispatch</h2>
+      <div class="field">
+        <label for="sourceSelect">From (station)</label>
+        <select id="sourceSelect"></select>
+      </div>
+      <div class="field">
+        <label for="destSelect">To (destination)</label>
+        <select id="destSelect"></select>
+      </div>
+      <button class="btn primary" id="dispatchBtn">Dispatch</button>
+      <button class="btn secondary" id="congestionBtn">Simulate congestion</button>
+      <button class="btn secondary" id="resetBtn">Clear traffic conditions</button>
+    </div>
+
+    <div>
+      <h2>Route</h2>
+      <div class="route-readout" id="routeReadout"><span class="empty">No dispatch yet. Choose a station and destination, then Dispatch.</span></div>
+    </div>
+
+    <div>
+      <h2>Network</h2>
+      <div class="stats">
+        <div class="stat"><div class="num" id="statNodes">&mdash;</div><div class="lbl">Intersections</div></div>
+        <div class="stat"><div class="num" id="statEdges">&mdash;</div><div class="lbl">Roads</div></div>
+        <div class="stat"><div class="num" id="statQueryTime">&mdash;</div><div class="lbl">Last query time</div></div>
+        <div class="stat"><div class="num" id="statUpdateTime">&mdash;</div><div class="lbl">Last traffic update</div></div>
+      </div>
+      <p class="note">Routing: Dijkstra + binary min-heap over a hashmap adjacency list, <code>O((V+E) log V)</code> per query. Traffic edits mutate a hashmap-indexed edge in <code>O(1)</code> avg &mdash; no graph rebuild.</p>
+    </div>
+
+    <div>
+      <h2>Event log</h2>
+      <div class="log" id="eventLog"></div>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+(function(){
+
+  /* =====================================================================
+     GRAPH MODEL
+     Mirrors the C engine's design: a HashMap-backed adjacency list, a
+     HashMap-backed edge index for O(1) traffic updates, and a HashSet
+     for Dijkstra's visited-node tracking. JS Map/Set are themselves
+     hash-table backed, so this is a faithful in-browser analogue of the
+     C implementation, not just a lookalike.
+     ===================================================================== */
+
+  const COLS = 5, ROWS = 3;
+  const MARGIN_X = 90, MARGIN_Y = 110, STEP_X = 160, STEP_Y = 195;
+
+  function nodeId(row, col){ return row * COLS + col; }
+
+  // Deterministic pseudo-random generator (mulberry32) so the demo network
+  // is stable across reloads.
+  function mulberry32(seed){
+    return function(){
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rand = mulberry32(20260901);
+  function weight(lo, hi){ return Math.round((lo + rand() * (hi - lo)) * 10) / 10; }
+
+  const roles = {
+    0:  { type:'station',  name:'Engine 7' },
+    10: { type:'station',  name:'Medic 3' },
+    4:  { type:'hospital', name:"St. Mary's" },
+    14: { type:'incident', name:'Vine & 5th (MVC)' },
+    7:  { type:'incident', name:'Oak Plaza (fire)' },
+  };
+
+  const nodes = [];
+  for (let row = 0; row < ROWS; row++){
+    for (let col = 0; col < COLS; col++){
+      const id = nodeId(row, col);
+      nodes.push({
+        id, row, col,
+        x: MARGIN_X + col * STEP_X,
+        y: MARGIN_Y + row * STEP_Y,
+        role: roles[id] ? roles[id].type : 'intersection',
+        name: roles[id] ? roles[id].name : ('Int. ' + (100 + id)),
+      });
+    }
+  }
+
+  // edge list: [edgeId, fromId, toId, baseWeight]
+  const rawEdges = [];
+  let eid = 1;
+  for (let row = 0; row < ROWS; row++){
+    for (let col = 0; col < COLS; col++){
+      const id = nodeId(row, col);
+      if (col < COLS - 1) rawEdges.push([eid++, id, nodeId(row, col + 1), weight(1.5, 5.5)]);
+      if (row < ROWS - 1) rawEdges.push([eid++, id, nodeId(row + 1, col), weight(1.5, 5.5)]);
+    }
+  }
+  // A few diagonal shortcuts, like arterial cut-throughs, to make routing
+  // genuinely interesting (sometimes faster than the grid path).
+  const diagonals = [[0,6],[6,12],[2,8],[8,4],[10,6],[6,2],[12,8],[8,14]];
+  diagonals.forEach(([a,b]) => rawEdges.push([eid++, a, b, weight(2.0, 6.5)]));
+
+  // ---- HashMap-style graph storage ----
+  const idToIndex = new Map();          // node_id -> dense index
+  nodes.forEach((n, i) => idToIndex.set(n.id, i));
+
+  const adjacency = new Map();          // node_id -> [Edge, ...]
+  nodes.forEach(n => adjacency.set(n.id, []));
+
+  const edgeIndex = new Map();          // edge_id -> [EdgeRef, ...] (1 undirected road = 2 directed refs)
+  const edgesByKey = new Map();         // "a-b" -> edge object, for SVG hit-testing / rendering
+
+  function addRoad(edgeId, aId, bId, w){
+    const fwd = { edgeId, from:aId, to:bId, base:w, current:w };
+    const bwd = { edgeId, from:bId, to:aId, base:w, current:w };
+    adjacency.get(aId).push(fwd);
+    adjacency.get(bId).push(bwd);
+    edgeIndex.set(edgeId, [fwd, bwd]);
+    edgesByKey.set(edgeId, { id: edgeId, a: aId, b: bId, base: w, current: w });
+  }
+  rawEdges.forEach(([id, a, b, w]) => addRoad(id, a, b, w));
+
+  function updateTraffic(edgeId, newWeight){
+    const refs = edgeIndex.get(edgeId);
+    if (!refs) return false;
+    refs.forEach(e => { e.current = newWeight; });
+    edgesByKey.get(edgeId).current = newWeight;
+    return true;
+  }
+  function resetTraffic(){
+    edgeIndex.forEach(refs => refs.forEach(e => { e.current = e.base; }));
+    edgesByKey.forEach(e => { e.current = e.base; });
+  }
+
+  // ---- Min-heap priority queue ----
+  class MinHeap{
+    constructor(){ this.items = []; }
+    get size(){ return this.items.length; }
+    push(nodeId, dist){
+      const items = this.items;
+      items.push({ nodeId, dist });
+      let i = items.length - 1;
+      while (i > 0){
+        const p = (i - 1) >> 1;
+        if (items[p].dist <= items[i].dist) break;
+        [items[p], items[i]] = [items[i], items[p]];
+        i = p;
+      }
+    }
+    pop(){
+      const items = this.items;
+      const top = items[0];
+      const last = items.pop();
+      if (items.length){
+        items[0] = last;
+        let i = 0;
+        for(;;){
+          const l = 2*i+1, r = 2*i+2; let s = i;
+          if (l < items.length && items[l].dist < items[s].dist) s = l;
+          if (r < items.length && items[r].dist < items[s].dist) s = r;
+          if (s === i) break;
+          [items[s], items[i]] = [items[i], items[s]];
+          i = s;
+        }
+      }
+      return top;
+    }
+  }
+
+  // ---- Dijkstra, with a HashSet for visited tracking, and a recorded
+  //      "settle order" used to drive the frontier-sweep animation ----
+  function dijkstra(sourceId){
+    const dist = new Map(); nodes.forEach(n => dist.set(n.id, Infinity));
+    const parent = new Map();
+    const visited = new Set();          // HashSet<node_id>
+    const settleOrder = [];
+
+    dist.set(sourceId, 0);
+    const pq = new MinHeap();
+    pq.push(sourceId, 0);
+
+    while (pq.size){
+      const { nodeId: u, dist: d } = pq.pop();
+      if (visited.has(u)) continue;      // stale heap entry
+      visited.add(u);
+      settleOrder.push(u);
+
+      for (const edge of adjacency.get(u)){
+        if (visited.has(edge.to)) continue;
+        const alt = d + edge.current;
+        if (alt < dist.get(edge.to)){
+          dist.set(edge.to, alt);
+          parent.set(edge.to, u);
+          pq.push(edge.to, alt);
+        }
+      }
+    }
+    return { dist, parent, settleOrder };
+  }
+
+  function reconstructPath(parent, sourceId, destId){
+    if (!parent.has(destId) && sourceId !== destId) return null;
+    const path = [destId];
+    let cur = destId;
+    while (cur !== sourceId){
+      if (!parent.has(cur)) return null;
+      cur = parent.get(cur);
+      path.push(cur);
+    }
+    return path.reverse();
+  }
+
+  /* =====================================================================
+     RENDERING
+     ===================================================================== */
+  const svg = document.getElementById('cityMap');
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs){
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  const edgeEls = new Map();   // edgeId -> { line, hit, label }
+  edgesByKey.forEach(edge => {
+    const a = nodes[idToIndex.get(edge.a)];
+    const b = nodes[idToIndex.get(edge.b)];
+    const line = el('line', { class:'road', x1:a.x, y1:a.y, x2:b.x, y2:b.y });
+    const hit  = el('line', { class:'road-hit', x1:a.x, y1:a.y, x2:b.x, y2:b.y });
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const label = el('text', { class:'weight-label', x:mx + 5, y:my - 5 });
+    label.textContent = edge.current.toFixed(1);
+    svg.appendChild(line);
+    svg.appendChild(hit);
+    svg.appendChild(label);
+    edgeEls.set(edge.id, { line, label, a: edge.a, b: edge.b });
+  });
+
+  const nodeEls = new Map();
+  nodes.forEach(n => {
+    const g = el('g', { class:'node ' + n.role, 'data-id': n.id });
+    const ring = el('circle', { class:'sweep-ring', cx:n.x, cy:n.y, r:6 });
+    const dot = el('circle', { class:'dot', cx:n.x, cy:n.y, r: (n.role === 'intersection' ? 5 : 8) });
+    g.appendChild(ring);
+    g.appendChild(dot);
+    if (n.role !== 'intersection'){
+      const icon = el('text', { class:'node-icon', x:n.x, y:n.y - 14, 'text-anchor':'middle' });
+      icon.textContent = n.role === 'station' ? '\u25B2' : n.role === 'hospital' ? '\u2295' : '\u26A0';
+      g.appendChild(icon);
+      const label = el('text', { class:'node-label', x:n.x, y:n.y + 22, 'text-anchor':'middle' });
+      label.textContent = n.name;
+      g.appendChild(label);
+    }
+    svg.appendChild(g);
+    nodeEls.set(n.id, g);
+  });
+
+  function clearHighlights(){
+    edgeEls.forEach(({line, label}) => {
+      line.classList.remove('on-path');
+      label.classList.remove('on-path');
+    });
+    nodeEls.forEach(g => g.classList.remove('settled', 'on-path', 'sweeping'));
+  }
+
+  function refreshEdgeStyle(edgeId){
+    const rec = edgesByKey.get(edgeId);
+    const { line, label } = edgeEls.get(edgeId);
+    label.textContent = rec.current.toFixed(1);
+    const congested = rec.current > rec.base * 1.6;
+    line.classList.toggle('congested', congested);
+    label.classList.toggle('congested', congested);
+  }
+  edgesByKey.forEach((e, id) => refreshEdgeStyle(id));
+
+  function findEdgeBetween(aId, bId){
+    for (const [id, rec] of edgesByKey){
+      if ((rec.a === aId && rec.b === bId) || (rec.a === bId && rec.b === aId)) return id;
+    }
+    return null;
+  }
+
+  /* =====================================================================
+     UI WIRING
+     ===================================================================== */
+  const sourceSelect = document.getElementById('sourceSelect');
+  const destSelect = document.getElementById('destSelect');
+  const dispatchBtn = document.getElementById('dispatchBtn');
+  const congestionBtn = document.getElementById('congestionBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const routeReadout = document.getElementById('routeReadout');
+  const eventLog = document.getElementById('eventLog');
+  const statNodes = document.getElementById('statNodes');
+  const statEdges = document.getElementById('statEdges');
+  const statQueryTime = document.getElementById('statQueryTime');
+  const statUpdateTime = document.getElementById('statUpdateTime');
+  const clockEl = document.getElementById('clock');
+
+  nodes.filter(n => n.role === 'station').forEach(n => {
+    const o = document.createElement('option'); o.value = n.id; o.textContent = n.name;
+    sourceSelect.appendChild(o);
+  });
+  nodes.filter(n => n.role === 'hospital' || n.role === 'incident').forEach(n => {
+    const o = document.createElement('option'); o.value = n.id; o.textContent = n.name;
+    destSelect.appendChild(o);
+  });
+
+  statNodes.textContent = nodes.length;
+  statEdges.textContent = edgesByKey.size;
+
+  function timestamp(){
+    const d = new Date();
+    return d.toLocaleTimeString('en-US', { hour12:false });
+  }
+  function tickClock(){ clockEl.textContent = timestamp(); }
+  tickClock(); setInterval(tickClock, 1000);
+
+  function logEvent(kind, text){
+    const div = document.createElement('div');
+    div.className = 'entry ' + kind;
+    div.innerHTML = '<span class="t">' + timestamp() + '</span> &mdash; ' + text;
+    eventLog.appendChild(div);
+    eventLog.scrollTop = eventLog.scrollHeight;
+  }
+
+  let dispatching = false;
+
+  function runDispatch(){
+    if (dispatching) return;
+    const sourceId = Number(sourceSelect.value);
+    const destId = Number(destSelect.value);
+    clearHighlights();
+
+    const t0 = performance.now();
+    const { parent, dist, settleOrder } = dijkstra(sourceId);
+    const t1 = performance.now();
+    statQueryTime.textContent = (t1 - t0).toFixed(3) + ' ms';
+
+    const path = reconstructPath(parent, sourceId, destId);
+    const sourceName = nodes[idToIndex.get(sourceId)].name;
+    const destName = nodes[idToIndex.get(destId)].name;
+
+    if (!path){
+      routeReadout.innerHTML = '<span class="empty">No route available from ' + sourceName + ' to ' + destName + '.</span>';
+      logEvent('dispatch', 'Dispatch ' + sourceName + ' \u2192 ' + destName + ': NO ROUTE');
+      return;
+    }
+
+    dispatching = true;
+    dispatchBtn.disabled = true;
+
+    // Animate the settle order as a frontier sweep, capped so it stays
+    // snappy even on a larger settle order.
+    const stepDelay = Math.max(18, Math.min(70, Math.floor(500 / settleOrder.length)));
+    settleOrder.forEach((id, i) => {
+      setTimeout(() => {
+        const g = nodeEls.get(id);
+        g.classList.add('settled');
+        g.classList.add('sweeping');
+        setTimeout(() => g.classList.remove('sweeping'), 700);
+      }, i * stepDelay);
+    });
+
+    setTimeout(() => {
+      for (let i = 0; i < path.length - 1; i++){
+        const edgeId = findEdgeBetween(path[i], path[i + 1]);
+        const { line, label } = edgeEls.get(edgeId);
+        line.classList.add('on-path');
+        label.classList.add('on-path');
+      }
+      path.forEach(id => nodeEls.get(id).classList.add('on-path'));
+
+      const etaMin = dist.get(destId).toFixed(1);
+      const routeStr = path.map(id => nodes[idToIndex.get(id)].name).join(' \u2192 ');
+      routeReadout.innerHTML =
+        '<div>' + sourceName + ' \u2192 ' + destName + '</div>' +
+        '<div class="eta">ETA ' + etaMin + ' min &middot; ' + (path.length - 1) + ' road segments</div>' +
+        '<div style="color:var(--muted); margin-top:4px;">' + routeStr + '</div>';
+
+      logEvent('dispatch', 'Dispatched ' + sourceName + ' \u2192 ' + destName + ' (ETA ' + etaMin + ' min, query ' + (t1 - t0).toFixed(3) + ' ms)');
+
+      dispatching = false;
+      dispatchBtn.disabled = false;
+    }, settleOrder.length * stepDelay + 150);
+  }
+
+  function simulateCongestion(){
+    const ids = Array.from(edgesByKey.keys());
+    const edgeId = ids[Math.floor(Math.random() * ids.length)];
+    const rec = edgesByKey.get(edgeId);
+    const factor = 3 + Math.random() * 2.5;
+    const newWeight = Math.round(rec.base * factor * 10) / 10;
+
+    const u0 = performance.now();
+    updateTraffic(edgeId, newWeight);
+    const u1 = performance.now();
+    refreshEdgeStyle(edgeId);
+    statUpdateTime.textContent = (u1 - u0).toFixed(4) + ' ms';
+
+    const aName = nodes[idToIndex.get(rec.a)].name;
+    const bName = nodes[idToIndex.get(rec.b)].name;
+    logEvent('traffic', 'Congestion on ' + aName + ' \u2194 ' + bName + ': ' + rec.base.toFixed(1) + ' \u2192 ' + newWeight.toFixed(1) + ' min (O(1) update, ' + (u1 - u0).toFixed(4) + ' ms)');
+
+    // Auto re-route if a dispatch is currently displayed.
+    if (sourceSelect.value && destSelect.value){
+      runDispatch();
+    }
+  }
+
+  function clearTrafficConditions(){
+    resetTraffic();
+    edgesByKey.forEach((e, id) => refreshEdgeStyle(id));
+    logEvent('traffic', 'All roads reset to free-flow travel time');
+    if (routeReadout.querySelector('.eta')){
+      runDispatch();
+    }
+  }
+
+  dispatchBtn.addEventListener('click', runDispatch);
+  congestionBtn.addEventListener('click', simulateCongestion);
+  resetBtn.addEventListener('click', clearTrafficConditions);
+
+  logEvent('dispatch', 'Console online. ' + nodes.length + ' intersections, ' + edgesByKey.size + ' roads loaded.');
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vehicle Route Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#0A0F1A; --panel:#121B2E; --panel-2:#0E1626;
+    --line:#263349; --line-soft:#1B2740; --ink:#E7ECF5; --muted:#7C8AA3;
+    --pulse:#4C7DFF; --ems:#FF4D3D; --clear:#2DD4BF; --focus:#8FB4FF;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--void);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;}
+  ::selection{background:var(--pulse);color:var(--void);}
+  button:focus-visible, select:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){ *{animation-duration:0.01ms !important; transition-duration:0.01ms !important;} }
+
+  .app{ display:grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr; min-height:100vh; }
+  header.top{ grid-column: 1 / -1; display:flex; align-items:baseline; justify-content:space-between;
+    padding:20px 26px 12px 26px; border-bottom:1px solid var(--line); }
+  header.top h1{ font-size:18px; font-weight:600; margin:0; }
+  header.top h1 span.dim{ color:var(--muted); font-weight:500; }
+
+  main.map-pane{ padding:18px 8px 18px 26px; display:flex; flex-direction:column; min-width:0; }
+  .map-frame{ flex:1; background:var(--panel-2); border:1px solid var(--line); border-radius:6px;
+    position:relative; overflow:hidden; min-height:420px; }
+  svg#cityMap{ width:100%; height:100%; display:block; }
+
+  .road{ stroke:var(--line); stroke-width:1.6; fill:none; }
+  .road.on-path{ stroke:var(--clear); stroke-width:4; }
+  .road.congested{ stroke:var(--ems); }
+
+  .node circle.dot{ fill:var(--panel); stroke:var(--muted); stroke-width:1.4; }
+  .node.settled circle.dot{ stroke:var(--pulse); }
+  .node.on-path circle.dot{ stroke:var(--clear); fill:#0E1F1C; }
+  .node.endpoint circle.dot{ stroke:#FFB020; stroke-width:2.4; }
+  .node.blocked circle.dot{ stroke:var(--ems); stroke-width:2.6; animation:blockedFlash 900ms ease-in-out 2; }
+  @keyframes blockedFlash{ 0%,100%{ filter:none; } 50%{ filter:drop-shadow(0 0 4px var(--ems)); } }
+  .node .sweep-ring{ fill:none; stroke:var(--pulse); stroke-width:1.6; opacity:0; }
+  .node.sweeping .sweep-ring{ opacity:1; animation:sweepPulse 650ms ease-out; }
+  @keyframes sweepPulse{ 0%{ r:5; opacity:0.9; } 100%{ r:16; opacity:0; } }
+  .node-label{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; fill:var(--muted); pointer-events:none; }
+
+  .no-route-x{ stroke:var(--ems); stroke-width:2.5; opacity:0; }
+  .no-route-x.show{ opacity:0.9; animation:xPop 400ms ease-out; }
+  @keyframes xPop{ 0%{ opacity:0; transform:scale(0.5); } 100%{ opacity:0.9; transform:scale(1); } }
+  .no-route-line{ stroke:var(--ems); stroke-width:1.5; stroke-dasharray:5 4; opacity:0; }
+  .no-route-line.show{ opacity:0.55; }
+
+  .vehicle{ font-size:15px; }
+
+  aside.rail{ border-left:1px solid var(--line); background:var(--panel); padding:18px;
+    display:flex; flex-direction:column; gap:16px; overflow-y:auto; }
+  .rail h2{ font-size:11px; text-transform:uppercase; letter-spacing:1.2px; color:var(--muted);
+    margin:0 0 8px 0; font-weight:600; }
+  .field{ margin-bottom:9px; }
+  .field label{ display:block; font-size:12px; color:var(--muted); margin-bottom:5px; }
+  select{ width:100%; background:var(--panel-2); color:var(--ink); border:1px solid var(--line);
+    border-radius:4px; padding:8px 9px; font-family:'IBM Plex Mono',monospace; font-size:13px; }
+  .btn{ width:100%; border:1px solid var(--line); background:var(--panel-2); color:var(--ink);
+    padding:10px 12px; border-radius:4px; font-family:'Space Grotesk',sans-serif; font-size:14px;
+    font-weight:600; cursor:pointer; transition:border-color 150ms ease, background 150ms ease; }
+  .btn:hover{ border-color:var(--muted); }
+  .btn.primary{ background:var(--ems); border-color:var(--ems); color:#160705; }
+  .btn.primary:hover{ filter:brightness(1.08); }
+  .btn.secondary{ margin-top:7px; }
+  .btn:disabled{ opacity:0.45; cursor:not-allowed; }
+
+  .stats{ display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .stat{ background:var(--panel-2); border:1px solid var(--line); border-radius:4px; padding:9px 11px; }
+  .stat .num{ font-family:'IBM Plex Mono',monospace; font-size:17px; font-weight:600; color:var(--clear); line-height:1.2; }
+  .stat .num.bad{ color:var(--ems); }
+  .stat .lbl{ font-size:10.5px; color:var(--muted); margin-top:2px; }
+
+  .route-readout{ font-family:'IBM Plex Mono',monospace; font-size:12.5px; line-height:1.6; color:var(--ink);
+    background:var(--panel-2); border:1px solid var(--line); border-radius:4px; padding:10px 12px;
+    min-height:52px; word-break:break-word; }
+  .route-readout .empty{ color:var(--muted); }
+  .route-readout .eta{ color:var(--clear); }
+  .route-readout .fail{ color:var(--ems); font-weight:600; }
+
+  .note{ font-size:11px; color:var(--muted); line-height:1.5; margin-top:2px; }
+  .note code{ font-family:'IBM Plex Mono',monospace; background:var(--panel-2); padding:1px 4px; border-radius:3px; }
+
+  @media (max-width: 880px){
+    .app{ grid-template-columns:1fr; }
+    aside.rail{ border-left:none; border-top:1px solid var(--line); }
+    main.map-pane{ padding:14px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <h1>Vehicle Route Simulator <span class="dim">/ watch it actually drive &mdash; or fail to</span></h1>
+  </header>
+
+  <main class="map-pane">
+    <div class="map-frame">
+      <svg id="cityMap" viewBox="0 0 820 600" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+  </main>
+
+  <aside class="rail">
+    <div>
+      <h2>Dispatch</h2>
+      <div class="field">
+        <label for="sourceSelect">From</label>
+        <select id="sourceSelect"></select>
+      </div>
+      <div class="field">
+        <label for="destSelect">To</label>
+        <select id="destSelect"></select>
+      </div>
+      <button class="btn primary" id="findBtn">Send vehicle</button>
+      <button class="btn secondary" id="randomBtn">Random pair</button>
+      <button class="btn secondary" id="trialsBtn">Run 10 random trials</button>
+      <button class="btn secondary" id="resetBtn">Reset traffic</button>
+    </div>
+
+    <div>
+      <h2>Result</h2>
+      <div class="route-readout" id="routeReadout"><span class="empty">Pick two intersections and click Send vehicle.</span></div>
+    </div>
+
+    <div>
+      <h2>Attempts this session</h2>
+      <div class="stats">
+        <div class="stat"><div class="num" id="statRouted">0</div><div class="lbl">Route found</div></div>
+        <div class="stat"><div class="num bad" id="statBlocked">0</div><div class="lbl">No route</div></div>
+        <div class="stat"><div class="num" id="statNodes">&mdash;</div><div class="lbl">Intersections</div></div>
+        <div class="stat"><div class="num" id="statEdges">&mdash;</div><div class="lbl">Roads</div></div>
+      </div>
+      <p class="note">50 intersections, 100 roads &mdash; well above the 49 roads a spanning tree needs, so this network is usually fully (or almost fully) connected. Any "no route" here is a real gap in the random layout, not the norm.</p>
+    </div>
+  </aside>
+
+</div>
+
+<script>
+(function(){
+  /* ---- Graph model: 100 intersections, 50 roads (literal), 10x10 grid
+     layout purely for readable positions. ---- */
+  const COLS = 10, ROWS = 5, NUM_EDGES = 100;
+  const MARGIN_X = 60, MARGIN_Y = 90, STEP_X = 78, STEP_Y = 105;
+  function nodeId(row, col){ return row * COLS + col; }
+
+  function mulberry32(seed){
+    return function(){
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rand = mulberry32(20260901);
+  function weight(lo, hi){ return Math.round((lo + rand() * (hi - lo)) * 10) / 10; }
+
+  const nodes = [];
+  for (let row = 0; row < ROWS; row++){
+    for (let col = 0; col < COLS; col++){
+      const id = nodeId(row, col);
+      nodes.push({ id, x: MARGIN_X + col * STEP_X, y: MARGIN_Y + row * STEP_Y, name: 'Int. ' + (2000 + id) });
+    }
+  }
+
+  const rawEdges = [];
+  {
+    const used = new Set();
+    let eid = 1, attempts = 0;
+    const maxAttempts = NUM_EDGES * 200 + 1000;
+    while (rawEdges.length < NUM_EDGES && attempts < maxAttempts){
+      attempts++;
+      const a = Math.floor(rand() * COLS * ROWS);
+      const b = Math.floor(rand() * COLS * ROWS);
+      if (a === b) continue;
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      const key = lo + '-' + hi;
+      if (used.has(key)) continue;
+      used.add(key);
+      rawEdges.push([eid++, lo, hi, weight(1.0, 7.0)]);
+    }
+  }
+
+  const idToIndex = new Map();
+  nodes.forEach((n, i) => idToIndex.set(n.id, i));
+  const adjacency = new Map();
+  nodes.forEach(n => adjacency.set(n.id, []));
+  const edgesByKey = new Map();
+
+  function addRoad(edgeId, aId, bId, w){
+    const fwd = { edgeId, from:aId, to:bId, base:w, current:w };
+    const bwd = { edgeId, from:bId, to:aId, base:w, current:w };
+    adjacency.get(aId).push(fwd);
+    adjacency.get(bId).push(bwd);
+    edgesByKey.set(edgeId, { id: edgeId, a: aId, b: bId, base: w, current: w });
+  }
+  rawEdges.forEach(([id, a, b, w]) => addRoad(id, a, b, w));
+
+  function resetTraffic(){
+    edgesByKey.forEach(rec => { rec.current = rec.base; });
+    adjacency.forEach(list => list.forEach(e => { e.current = edgesByKey.get(e.edgeId).base; }));
+  }
+
+  class MinHeap{
+    constructor(){ this.items = []; }
+    get size(){ return this.items.length; }
+    push(nodeId, dist){
+      const items = this.items;
+      items.push({ nodeId, dist });
+      let i = items.length - 1;
+      while (i > 0){
+        const p = (i - 1) >> 1;
+        if (items[p].dist <= items[i].dist) break;
+        [items[p], items[i]] = [items[i], items[p]];
+        i = p;
+      }
+    }
+    pop(){
+      const items = this.items;
+      const top = items[0];
+      const last = items.pop();
+      if (items.length){
+        items[0] = last;
+        let i = 0;
+        for(;;){
+          const l = 2*i+1, r = 2*i+2; let s = i;
+          if (l < items.length && items[l].dist < items[s].dist) s = l;
+          if (r < items.length && items[r].dist < items[s].dist) s = r;
+          if (s === i) break;
+          [items[s], items[i]] = [items[i], items[s]];
+          i = s;
+        }
+      }
+      return top;
+    }
+  }
+
+  function dijkstra(sourceId){
+    const dist = new Map(); nodes.forEach(n => dist.set(n.id, Infinity));
+    const parent = new Map();
+    const visited = new Set();
+    const settleOrder = [];
+    dist.set(sourceId, 0);
+    const pq = new MinHeap();
+    pq.push(sourceId, 0);
+    while (pq.size){
+      const { nodeId: u, dist: d } = pq.pop();
+      if (visited.has(u)) continue;
+      visited.add(u);
+      settleOrder.push(u);
+      for (const edge of adjacency.get(u)){
+        if (visited.has(edge.to)) continue;
+        const alt = d + edge.current;
+        if (alt < dist.get(edge.to)){
+          dist.set(edge.to, alt);
+          parent.set(edge.to, u);
+          pq.push(edge.to, alt);
+        }
+      }
+    }
+    return { dist, parent, settleOrder };
+  }
+
+  function reconstructPath(parent, sourceId, destId){
+    if (sourceId === destId) return [sourceId];
+    if (!parent.has(destId)) return null;
+    const path = [destId];
+    let cur = destId;
+    while (cur !== sourceId){
+      if (!parent.has(cur)) return null;
+      cur = parent.get(cur);
+      path.push(cur);
+    }
+    return path.reverse();
+  }
+
+  /* ---- Rendering ---- */
+  const svg = document.getElementById('cityMap');
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs){
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  const edgeEls = new Map();
+  edgesByKey.forEach(edge => {
+    const a = nodes[idToIndex.get(edge.a)];
+    const b = nodes[idToIndex.get(edge.b)];
+    const line = el('line', { class:'road', x1:a.x, y1:a.y, x2:b.x, y2:b.y });
+    svg.appendChild(line);
+    edgeEls.set(edge.id, { line, a: edge.a, b: edge.b });
+  });
+
+  const nodeEls = new Map();
+  nodes.forEach(n => {
+    const g = el('g', { class:'node', 'data-id': n.id });
+    const ring = el('circle', { class:'sweep-ring', cx:n.x, cy:n.y, r:5 });
+    const dot = el('circle', { class:'dot', cx:n.x, cy:n.y, r:4 });
+    g.appendChild(ring);
+    g.appendChild(dot);
+    svg.appendChild(g);
+    nodeEls.set(n.id, g);
+  });
+
+  // Layer for transient "no route" markers and the vehicle, drawn on top.
+  const overlay = el('g', { class:'overlay' });
+  svg.appendChild(overlay);
+
+  function clearHighlights(){
+    edgeEls.forEach(({line}) => line.classList.remove('on-path'));
+    nodeEls.forEach(g => g.classList.remove('settled', 'on-path', 'sweeping', 'endpoint', 'blocked'));
+    document.querySelectorAll('.node-label').forEach(l => l.remove());
+    overlay.innerHTML = '';
+  }
+
+  function findEdgeBetween(aId, bId){
+    for (const [id, rec] of edgesByKey){
+      if ((rec.a === aId && rec.b === bId) || (rec.a === bId && rec.b === aId)) return id;
+    }
+    return null;
+  }
+
+  function labelNode(id, text){
+    const n = nodes[idToIndex.get(id)];
+    const label = el('text', { class:'node-label', x:n.x + 7, y:n.y - 7 });
+    label.textContent = text;
+    svg.appendChild(label);
+  }
+
+  function showNoRoute(sourceId, destId){
+    const a = nodes[idToIndex.get(sourceId)];
+    const b = nodes[idToIndex.get(destId)];
+    nodeEls.get(sourceId).classList.add('blocked');
+    nodeEls.get(destId).classList.add('blocked');
+
+    const dashLine = el('line', { class:'no-route-line', x1:a.x, y1:a.y, x2:b.x, y2:b.y });
+    overlay.appendChild(dashLine);
+    requestAnimationFrame(() => dashLine.classList.add('show'));
+
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    [[-6,-6,6,6],[-6,6,6,-6]].forEach(([x1,y1,x2,y2]) => {
+      const xline = el('line', { class:'no-route-x', x1:mx+x1, y1:my+y1, x2:mx+x2, y2:my+y2 });
+      overlay.appendChild(xline);
+      requestAnimationFrame(() => xline.classList.add('show'));
+    });
+  }
+
+  /* Drive a vehicle emoji along the resolved path using SVG animateMotion,
+     built from the actual route coordinates -- this is a real animated
+     traversal of the path, not just a static highlight. */
+  function driveVehicle(path, totalMinutes, onDone){
+    const pts = path.map(id => nodes[idToIndex.get(id)]);
+    let d = 'M ' + pts[0].x + ',' + pts[0].y;
+    for (let i = 1; i < pts.length; i++) d += ' L ' + pts[i].x + ',' + pts[i].y;
+
+    const guidePath = el('path', { id:'driveGuide', d, fill:'none', stroke:'none' });
+    overlay.appendChild(guidePath);
+
+    const vehicle = el('text', { class:'vehicle', 'text-anchor':'middle', 'dominant-baseline':'middle' });
+    vehicle.textContent = '\u{1F691}'; // ambulance emoji
+    overlay.appendChild(vehicle);
+
+    // Visualization speed: not real-world time, just snappy and readable.
+    const durationSec = Math.max(1.2, Math.min(6, totalMinutes * 0.35));
+
+    const motion = el('animateMotion', {
+      dur: durationSec + 's',
+      repeatCount: '1',
+      fill: 'freeze',
+      rotate: 'auto',
+      path: d,
+    });
+    vehicle.appendChild(motion);
+
+    if (motion.beginElement) {
+      try { motion.beginElement(); } catch (e) { /* some browsers auto-start */ }
+    }
+
+    setTimeout(onDone, durationSec * 1000 + 80);
+  }
+
+  /* ---- UI wiring ---- */
+  const sourceSelect = document.getElementById('sourceSelect');
+  const destSelect = document.getElementById('destSelect');
+  const findBtn = document.getElementById('findBtn');
+  const randomBtn = document.getElementById('randomBtn');
+  const trialsBtn = document.getElementById('trialsBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const routeReadout = document.getElementById('routeReadout');
+  const statNodes = document.getElementById('statNodes');
+  const statEdges = document.getElementById('statEdges');
+  const statRouted = document.getElementById('statRouted');
+  const statBlocked = document.getElementById('statBlocked');
+
+  nodes.forEach(n => {
+    const o1 = document.createElement('option'); o1.value = n.id; o1.textContent = n.name;
+    sourceSelect.appendChild(o1);
+    const o2 = document.createElement('option'); o2.value = n.id; o2.textContent = n.name;
+    destSelect.appendChild(o2);
+  });
+  sourceSelect.value = 0;
+  destSelect.value = 99;
+
+  statNodes.textContent = nodes.length;
+  statEdges.textContent = edgesByKey.size;
+
+  let routedCount = 0, blockedCount = 0;
+  let running = false;
+
+  function sendVehicle(sourceId, destId, cb){
+    clearHighlights();
+    const { parent, dist, settleOrder } = dijkstra(sourceId);
+
+    nodeEls.get(sourceId).classList.add('endpoint');
+    nodeEls.get(destId).classList.add('endpoint');
+    labelNode(sourceId, 'FROM ' + sourceId);
+    labelNode(destId, 'TO ' + destId);
+
+    const path = reconstructPath(parent, sourceId, destId);
+    const sourceName = nodes[idToIndex.get(sourceId)].name;
+    const destName = nodes[idToIndex.get(destId)].name;
+
+    if (!path){
+      blockedCount++;
+      statBlocked.textContent = blockedCount;
+      showNoRoute(sourceId, destId);
+      routeReadout.innerHTML = '<span class="fail">NO ROUTE AVAILABLE</span> from ' + sourceName + ' to ' + destName + ' &mdash; disconnected in this network.';
+      if (cb) setTimeout(cb, 700);
+      return;
+    }
+
+    const stepDelay = Math.max(12, Math.min(50, Math.floor(400 / Math.max(settleOrder.length, 1))));
+    settleOrder.forEach((id, i) => {
+      setTimeout(() => {
+        const g = nodeEls.get(id);
+        g.classList.add('settled');
+        g.classList.add('sweeping');
+        setTimeout(() => g.classList.remove('sweeping'), 650);
+      }, i * stepDelay);
+    });
+
+    setTimeout(() => {
+      for (let i = 0; i < path.length - 1; i++){
+        const edgeId = findEdgeBetween(path[i], path[i + 1]);
+        edgeEls.get(edgeId).line.classList.add('on-path');
+      }
+      const etaMin = dist.get(destId);
+      const routeStr = path.map(id => nodes[idToIndex.get(id)].name).join(' \u2192 ');
+      routeReadout.innerHTML =
+        '<div>' + sourceName + ' \u2192 ' + destName + '</div>' +
+        '<div class="eta">Total: ' + etaMin.toFixed(1) + ' min &middot; ' + (path.length - 1) + ' road segments</div>' +
+        '<div style="color:var(--muted); margin-top:4px;">' + routeStr + '</div>';
+
+      driveVehicle(path, etaMin, () => {
+        routedCount++;
+        statRouted.textContent = routedCount;
+        if (cb) cb();
+      });
+    }, settleOrder.length * stepDelay + 120);
+  }
+
+  function findRoute(){
+    if (running) return;
+    running = true;
+    findBtn.disabled = true;
+    const sourceId = Number(sourceSelect.value);
+    const destId = Number(destSelect.value);
+    sendVehicle(sourceId, destId, () => {
+      running = false;
+      findBtn.disabled = false;
+    });
+  }
+
+  function randomPair(){
+    if (running) return;
+    const a = Math.floor(Math.random() * nodes.length);
+    let b = Math.floor(Math.random() * nodes.length);
+    while (b === a) b = Math.floor(Math.random() * nodes.length);
+    sourceSelect.value = a;
+    destSelect.value = b;
+    findRoute();
+  }
+
+  function runTrials(){
+    if (running) return;
+    running = true;
+    findBtn.disabled = true;
+    randomBtn.disabled = true;
+    trialsBtn.disabled = true;
+    let remaining = 10;
+    function next(){
+      if (remaining <= 0){
+        running = false;
+        findBtn.disabled = false;
+        randomBtn.disabled = false;
+        trialsBtn.disabled = false;
+        return;
+      }
+      remaining--;
+      const a = Math.floor(Math.random() * nodes.length);
+      let b = Math.floor(Math.random() * nodes.length);
+      while (b === a) b = Math.floor(Math.random() * nodes.length);
+      sourceSelect.value = a;
+      destSelect.value = b;
+      sendVehicle(a, b, next);
+    }
+    next();
+  }
+
+  function clearTraffic(){
+    resetTraffic();
+  }
+
+  findBtn.addEventListener('click', findRoute);
+  randomBtn.addEventListener('click', randomPair);
+  trialsBtn.addEventListener('click', runTrials);
+  resetBtn.addEventListener('click', clearTraffic);
+
+})();
+</script>
+</body>
+</html>
